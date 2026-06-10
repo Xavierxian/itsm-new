@@ -1,0 +1,84 @@
+{% load text_breaks %}
+{% for item in results %}
+    <tr class="is-risk-{{ item.risk_tone }}">
+        <td>
+            <div class="domain-scan-domain-cell-v2">
+                <strong
+                    class="domain-scan-domain-name-v2"
+                    title="{{ item.domain }}"
+                >{{ item.domain|domain_breaks:22 }}</strong>
+                <span
+                    class="domain-scan-domain-ip-v2 {% if not item.dns_ok %}is-failed{% endif %}"
+                    title="{{ item.ip_list|default:'-' }}"
+                >
+                    {% if item.dns_ok %}{{ item.ip_list }}{% else %}解析失败{% endif %}
+                </span>
+            </div>
+        </td>
+        <td>
+            <div class="domain-scan-status-stack-v2">
+                <div class="domain-scan-status-line-v2">
+                    <span>TCP 443</span>
+                    <span class="domain-scan-chip-v2 {% if item.tcp_443_ok %}is-success{% else %}is-danger{% endif %}">
+                        {% if item.tcp_443_ok %}正常{% else %}失败{% endif %}
+                    </span>
+                </div>
+                <div class="domain-scan-status-line-v2">
+                    <span>HTTP</span>
+                    <span class="domain-scan-chip-v2 {% if item.http_ok %}is-success{% else %}is-danger{% endif %}">
+                        {{ item.http_status }}
+                    </span>
+                </div>
+            </div>
+        </td>
+        <td>
+            <div class="domain-scan-service-v2">
+                {% if "API" in item.service_type %}
+                    <svg class="domain-scan-service-icon-v2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 7l2-2a4 4 0 0 1 5.6 5.6l-3 3a4 4 0 0 1-5.6 0"></path><path d="M9 17l-2 2a4 4 0 0 1-5.6-5.6l3-3a4 4 0 0 1 5.6 0"></path><path d="M8 12h8"></path></svg>
+                {% else %}
+                    <svg class="domain-scan-service-icon-v2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12.5a7 7 0 0 1 13.7-1.8A4.5 4.5 0 1 1 17 19H7a4 4 0 1 1-1.3-7.8"></path></svg>
+                {% endif %}
+                <span>
+                    <strong>{{ item.service_type|default:"网站" }}</strong>
+                    <small>{% if "API" in item.service_type %}API Interface{% else %}Website{% endif %}</small>
+                </span>
+            </div>
+        </td>
+        <td>
+            <div class="domain-scan-cert-cell-v2">
+                <span><small>颁发</small> {{ item.ssl_issue_date|default:"-"|slice:":10" }}</span>
+                <span><small>至</small> {{ item.ssl_expire_date|default:"-"|slice:":10" }}</span>
+            </div>
+        </td>
+        <td>
+            <span
+                class="domain-scan-days-v2 {% if item.ssl_days_left <= 30 %}is-warning{% endif %}"
+                style="color: {% if item.ssl_days_left > 30 %}#14734d{% elif item.ssl_days_left >= 0 %}#c26a00{% else %}#64748b{% endif %};"
+            >
+                {% if item.ssl_days_left >= 0 %}{{ item.ssl_days_left }}天{% else %}--{% endif %}
+            </span>
+        </td>
+        <td><span class="domain-scan-chip-v2 domain-scan-risk-chip-v2 is-{{ item.risk_tone }}">{{ item.risk_label }}</span></td>
+        <td>
+            <div class="domain-scan-detail-lines-v2">
+                <div><strong>风险原因：</strong>{{ item.risk_reason|default:"-" }}</div>
+                {% if item.ssl_subject %}<div class="domain-scan-detail-muted-v2"><strong>证书主体：</strong>{{ item.ssl_subject }}</div>{% endif %}
+                {% if item.ssl_issuer %}<div class="domain-scan-detail-muted-v2 domain-scan-detail-issuer-v2"><strong>发行所：</strong>{{ item.ssl_issuer }}</div>{% endif %}
+                {% if item.http_error %}<div><strong>HTTP 错误：</strong>{{ item.http_error }}</div>{% endif %}
+                {% if item.service_type_reason %}<div><strong>API 错误：</strong>{{ item.service_type_reason }}</div>{% endif %}
+                {% if item.dns_error %}<div><strong>DNS 错误：</strong>{{ item.dns_error }}</div>{% endif %}
+                {% if item.tcp_443_error %}<div><strong>TCP 错误：</strong>{{ item.tcp_443_error }}</div>{% endif %}
+                {% if item.ssl_error %}<div><strong>SSL 错误：</strong>{{ item.ssl_error }}</div>{% endif %}
+            </div>
+        </td>
+    </tr>
+{% empty %}
+    <tr>
+        <td colspan="7">
+            <div class="empty-inline empty-inline-v4">
+                <strong>尚未生成扫描报告</strong>
+                <span>点击“扫描全部域名”后，会扫描映射管理中的全部域名。</span>
+            </div>
+        </td>
+    </tr>
+{% endfor %}

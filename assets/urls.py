@@ -1,6 +1,8 @@
 ﻿from django.urls import path
 
 from assets.views import (
+    DomainScanProgressApiView,
+    DomainScanReportView,
     NamespaceCreateView,
     NamespaceListView,
     NamespaceUpdateView,
@@ -30,6 +32,8 @@ urlpatterns = [
     path("namespaces/", NamespaceListView.as_view(), name="namespace-list"),
     path("namespaces/create/", NamespaceCreateView.as_view(), name="namespace-create"),
     path("namespaces/<int:pk>/edit/", NamespaceUpdateView.as_view(), name="namespace-edit"),
+    path("domain-scan-report/", DomainScanReportView.as_view(), name="domain-scan-report"),
+    path("domain-scan-report/progress/", DomainScanProgressApiView.as_view(), name="domain-scan-progress"),
     path("qualifications/", QualificationManagementListView.as_view(), name="qualification-list"),
     path("qualifications/<int:pk>/history/", QualificationHistoryApiView.as_view(), name="qualification-history"),
     path("qualifications/<int:qualification_pk>/history-records/create/", PurchaseDetailCreateView.as_view(), name="purchase-detail-create"),

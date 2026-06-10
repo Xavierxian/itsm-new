@@ -5,16 +5,33 @@ from decimal import Decimal, InvalidOperation
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin, PermissionRequiredMixin
 from django.core.exceptions import PermissionDenied
+from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Count, Q
-from django.http import JsonResponse
+from django.http import HttpResponse, JsonResponse
+from django.template.loader import render_to_string
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse, reverse_lazy
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from django.views import View
+from django.views.generic import TemplateView
 
+from assets.domain_scanner import (
+    build_csv,
+)
+from assets.domain_scan_jobs import (
+    JOB_STATUS_DONE,
+    create_job,
+    ensure_job_running,
+    job_backend_label,
+    job_progress_percent,
+    job_results,
+    job_summary,
+    latest_job,
+    read_job,
+)
 from assets.forms import (
     NamespaceForm,
     PhysicalHostForm,
@@ -26,6 +43,10 @@ from assets.forms import (
 from assets.models import Namespace, PhysicalHost, PurchaseDetail, QualificationManagement, VirtualMachine
 from core.views import ManagedCreateView, ManagedUpdateView, SearchableListView
 from logs.utils import log_operation
+from mappings.models import DNSRecord
+
+
+DOMAIN_SCAN_LIMIT_WARNING_THRESHOLD = 500
 
 
 def _normalize_cost_amount_for_parent(value):
@@ -433,6 +454,307 @@ class NamespaceUpdateView(ManagedUpdateView):
         context["delete_label"] = "删除"
         context["delete_confirm_text"] = "确认删除这条 NameSpace 记录吗？"
         return context
+
+
+class DomainScanReportView(LoginRequiredMixin, PermissionRequiredMixin, TemplateView):
+    template_name = "assets/domain_scan_report.html"
+    permission_required = "mappings.view_domainmapping"
+    page_title = "域名扫描报告"
+    page_description = "自动扫描映射管理中的全部域名记录。"
+    paginate_by = 10
+    paginate_by_options = [10, 20, 50]
+    risk_filter_map = {
+        "ok": "OK",
+        "warn": "WARN",
+        "error": "ERROR",
+    }
+    cn_second_level_suffixes = {
+        "ac.cn",
+        "com.cn",
+        "edu.cn",
+        "gov.cn",
+        "mil.cn",
+        "net.cn",
+        "org.cn",
+    }
+
+    def _current_per_page(self):
+        per_page_raw = self.request.GET.get("per_page", "").strip()
+        if not per_page_raw:
+            return self.paginate_by
+        try:
+            per_page = int(per_page_raw)
+        except ValueError:
+            return self.paginate_by
+        if per_page in self.paginate_by_options:
+            return per_page
+        return self.paginate_by
+
+    def _paginate_results(self, results):
+        paginator = Paginator(results, self._current_per_page())
+        page_obj = paginator.get_page(self.request.GET.get("page"))
+        return paginator, page_obj
+
+    @classmethod
+    def _root_domain(cls, domain):
+        labels = [part for part in (domain or "").strip().strip(".").lower().split(".") if part]
+        if len(labels) < 2:
+            return ".".join(labels)
+        suffix = ".".join(labels[-2:])
+        if suffix in cls.cn_second_level_suffixes and len(labels) >= 3:
+            return ".".join(labels[-3:])
+        return ".".join(labels[-2:])
+
+    def _root_domain_options(self, results):
+        roots = sorted({self._root_domain(item.domain) for item in results if self._root_domain(item.domain)})
+        return roots
+
+    def _filter_results(self, results):
+        query = self.request.GET.get("q", "").strip().lower()
+        risk = self.request.GET.get("risk", "").strip().lower()
+        days = self.request.GET.get("days", "").strip().lower()
+        root_domain = self.request.GET.get("root_domain", "").strip().lower()
+        filtered = list(results)
+        if root_domain:
+            filtered = [item for item in filtered if self._root_domain(item.domain) == root_domain]
+        if risk in self.risk_filter_map:
+            risk_level = self.risk_filter_map[risk]
+            filtered = [item for item in filtered if item.risk_level == risk_level]
+        if days == "lt30":
+            filtered = [item for item in filtered if 0 <= item.ssl_days_left < 30]
+        if query:
+            filtered = [
+                item
+                for item in filtered
+                if query in (item.domain or "").lower() or query in (item.ip_list or "").lower()
+            ]
+        return filtered
+
+    def _sort_results(self, results):
+        sort = self.request.GET.get("sort", "").strip().lower()
+        if sort not in {"days_asc", "days_desc"}:
+            return list(results)
+        reverse = sort == "days_desc"
+        return sorted(
+            results,
+            key=lambda item: item.ssl_days_left if item.ssl_days_left >= 0 else 999999,
+            reverse=reverse,
+        )
+
+    def _build_list_url(self, **query_updates):
+        params = self.request.GET.copy()
+        params.pop("page", None)
+        for key, value in query_updates.items():
+            if value in (None, ""):
+                params.pop(key, None)
+            else:
+                params[key] = str(value)
+        query = params.urlencode()
+        return f"{self.request.path}?{query}" if query else self.request.path
+
+    def _domain_queryset(self):
+        return DNSRecord.objects.exclude(domain_name__isnull=True).exclude(domain_name__exact="")
+
+    def _domain_assets(self):
+        assets = []
+        for record in self._domain_queryset().iterator(chunk_size=1000):
+            domain = (record.fqdn or "").strip().strip(".")
+            if not domain or domain == "-":
+                continue
+            assets.append(
+                {
+                    "id": record.id,
+                    "domain": domain,
+                    "remark": (record.comment or "").strip(),
+                    "service_type": "",
+                }
+            )
+        return assets
+
+    def _scan_context(self):
+        job = create_job(self._domain_assets())
+        return job
+
+    def _csv_response(self, results):
+        filename = f"domain_scan_report_{timezone.localtime().strftime('%Y%m%d_%H%M%S')}.csv"
+        response = HttpResponse("\ufeff" + build_csv(results), content_type="text/csv; charset=utf-8-sig")
+        response["Content-Disposition"] = f'attachment; filename="{filename}"'
+        return response
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        job_id = self.request.GET.get("job", "").strip()
+        job = read_job(job_id) if job_id else latest_job()
+        job = ensure_job_running(job)
+        current_scope_count = self._domain_queryset().count()
+        if job and job.get("status") in {"done", "failed"} and int(job.get("total") or 0) != current_scope_count:
+            job = None
+        results = job_results(job)
+        filtered_results = self._filter_results(results)
+        sorted_results = self._sort_results(filtered_results)
+        paginator, page_obj = self._paginate_results(sorted_results)
+        search_params = self.request.GET.copy()
+        search_params.pop("q", None)
+        search_params.pop("root_domain", None)
+        search_params.pop("page", None)
+        per_page_params = self.request.GET.copy()
+        per_page_params.pop("per_page", None)
+        per_page_params.pop("page", None)
+        pagination_params = self.request.GET.copy()
+        pagination_params.pop("page", None)
+        active_risk = self.request.GET.get("risk", "").strip().lower()
+        if active_risk not in self.risk_filter_map:
+            active_risk = ""
+        active_days = self.request.GET.get("days", "").strip().lower()
+        if active_days != "lt30":
+            active_days = ""
+        active_sort = self.request.GET.get("sort", "").strip().lower()
+        if active_sort not in {"days_asc", "days_desc"}:
+            active_sort = ""
+        root_domain_options = self._root_domain_options(results)
+        active_root_domain = self.request.GET.get("root_domain", "").strip().lower()
+        if active_root_domain not in root_domain_options:
+            active_root_domain = ""
+        scope_count = int(job.get("total") or 0) if job else current_scope_count
+        context.update(
+            {
+                "page_title": self.page_title,
+                "page_description": self.page_description,
+                "results": list(page_obj.object_list),
+                "scan_scope_count": scope_count,
+                "summary": job_summary(job) if job else {"total": scope_count, "ok": 0, "warn": 0, "error": 0, "ssl_warning": 0},
+                "report_time": job.get("finished_at") or job.get("started_at") or job.get("created_at") if job else "",
+                "has_scanned": bool(job),
+                "scan_job": job,
+                "scan_progress": job_progress_percent(job),
+                "scan_is_running": bool(job and job.get("status") in {"pending", "running"}),
+                "scan_is_done": bool(job and job.get("status") == JOB_STATUS_DONE),
+                "scan_backend_label": job_backend_label(),
+                "scan_limit_warning_threshold": DOMAIN_SCAN_LIMIT_WARNING_THRESHOLD,
+                "query": self.request.GET.get("q", "").strip(),
+                "active_risk": active_risk,
+                "active_days": active_days,
+                "active_sort": active_sort,
+                "active_root_domain": active_root_domain,
+                "root_domain_options": root_domain_options,
+                "days_sort_url": self._build_list_url(sort="days_desc" if active_sort == "days_asc" else "days_asc"),
+                "search_hidden_pairs": [(key, value) for key, values in search_params.lists() for value in values],
+                "risk_filter_urls": {
+                    "all": self._build_list_url(risk="", days=""),
+                    "ok": self._build_list_url(risk="ok", days=""),
+                    "warn": self._build_list_url(risk="warn", days=""),
+                    "error": self._build_list_url(risk="error", days=""),
+                    "ssl_warning": self._build_list_url(risk="", days="lt30"),
+                },
+                "paginator": paginator,
+                "page_obj": page_obj,
+                "is_paginated": page_obj.has_other_pages(),
+                "paginate_by_options": self.paginate_by_options,
+                "current_per_page": self._current_per_page(),
+                "per_page_hidden_pairs": [(key, value) for key, values in per_page_params.lists() for value in values],
+                "pagination_query": pagination_params.urlencode(),
+            }
+        )
+        return context
+
+    def get(self, request, *args, **kwargs):
+        if request.GET.get("scan") != "1":
+            return super().get(request, *args, **kwargs)
+        job = self._scan_context()
+        return redirect(f"{request.path}?job={job['id']}")
+
+    def post(self, request, *args, **kwargs):
+        if request.POST.get("format") == "csv":
+            job_id = request.POST.get("job_id", "").strip()
+            job = read_job(job_id) if job_id else latest_job()
+            return self._csv_response(job_results(job))
+        job = self._scan_context()
+        return redirect(f"{request.path}?job={job['id']}")
+
+
+class DomainScanProgressApiView(LoginRequiredMixin, PermissionRequiredMixin, View):
+    permission_required = "mappings.view_domainmapping"
+    paginate_by = 10
+    paginate_by_options = [10, 20, 50]
+    risk_filter_map = DomainScanReportView.risk_filter_map
+    _root_domain = DomainScanReportView._root_domain
+
+    def _current_per_page(self, request):
+        per_page_raw = request.GET.get("per_page", "").strip()
+        if not per_page_raw:
+            return self.paginate_by
+        try:
+            per_page = int(per_page_raw)
+        except ValueError:
+            return self.paginate_by
+        if per_page in self.paginate_by_options:
+            return per_page
+        return self.paginate_by
+
+    def _filter_results(self, request, results):
+        query = request.GET.get("q", "").strip().lower()
+        risk = request.GET.get("risk", "").strip().lower()
+        days = request.GET.get("days", "").strip().lower()
+        root_domain = request.GET.get("root_domain", "").strip().lower()
+        filtered = list(results)
+        if root_domain:
+            filtered = [item for item in filtered if self._root_domain(item.domain) == root_domain]
+        if risk in self.risk_filter_map:
+            risk_level = self.risk_filter_map[risk]
+            filtered = [item for item in filtered if item.risk_level == risk_level]
+        if days == "lt30":
+            filtered = [item for item in filtered if 0 <= item.ssl_days_left < 30]
+        if query:
+            filtered = [
+                item
+                for item in filtered
+                if query in (item.domain or "").lower() or query in (item.ip_list or "").lower()
+            ]
+        return filtered
+
+    def _sort_results(self, request, results):
+        sort = request.GET.get("sort", "").strip().lower()
+        if sort not in {"days_asc", "days_desc"}:
+            return list(results)
+        reverse = sort == "days_desc"
+        return sorted(
+            results,
+            key=lambda item: item.ssl_days_left if item.ssl_days_left >= 0 else 999999,
+            reverse=reverse,
+        )
+
+    def get(self, request, *args, **kwargs):
+        job_id = request.GET.get("job", "").strip()
+        job = read_job(job_id) if job_id else latest_job()
+        job = ensure_job_running(job)
+        results = job_results(job)
+        filtered_results = self._filter_results(request, results)
+        sorted_results = self._sort_results(request, filtered_results)
+        page_obj = Paginator(sorted_results, self._current_per_page(request)).get_page(request.GET.get("page"))
+        summary = job_summary(job)
+        client_completed = request.GET.get("completed", "").strip()
+        completed = int(job.get("completed") or 0) if job else 0
+        rows_html = ""
+        if client_completed != str(completed) or not (job and job.get("status") in {"pending", "running"}):
+            rows_html = render_to_string(
+                "assets/partials/domain_scan_rows.html",
+                {"results": list(page_obj.object_list)},
+                request=request,
+            )
+        payload = {
+            "exists": bool(job),
+            "job_id": job.get("id") if job else "",
+            "status": job.get("status") if job else "",
+            "message": job.get("message") if job else "暂无扫描任务",
+            "completed": completed,
+            "total": int(job.get("total") or 0) if job else 0,
+            "progress": job_progress_percent(job),
+            "report_time": job.get("finished_at") or job.get("started_at") or job.get("created_at") if job else "",
+            "is_running": bool(job and job.get("status") in {"pending", "running"}),
+            "summary": summary,
+            "rows_html": rows_html,
+        }
+        return JsonResponse(payload)
 
 
 class QualificationManagementListView(SearchableListView):

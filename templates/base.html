@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <title>{% block title %}ITSM 平台{% endblock %}</title>
     <link rel="icon" type="image/png" href="{% static 'images/title1.png' %}">
-    <link rel="stylesheet" href="{% static 'css/app.css' %}?v=20260427-logselectclip1">
+    <link rel="stylesheet" href="{% static 'css/app.css' %}?v=20260610-domain-scan-compact-15">
 </head>
 <body class="app-body-v2">
 <div class="app-shell app-shell-v2">
@@ -70,6 +70,8 @@
                                                 <svg viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2"></rect><path d="M3 10h2M3 14h2M19 10h2M19 14h2M10 3v2M14 3v2M10 19v2M14 19v2"></path></svg>
                                             {% elif child.url == "assets:namespace-list" %}
                                                 <svg viewBox="0 0 24 24"><path d="M12 3l8 4-8 4-8-4 8-4z"></path><path d="M4 12l8 4 8-4"></path><path d="M4 17l8 4 8-4"></path></svg>
+                                            {% elif child.url == "assets:domain-scan-report" %}
+                                                <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"></circle><path d="M11 4a11 11 0 0 1 0 14"></path><path d="M11 4a11 11 0 0 0 0 14"></path><path d="M4 11h14"></path><path d="M16.5 16.5L21 21"></path></svg>
                                             {% elif child.url == "assets:qualification-list" %}
                                                 <svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"></rect><path d="M8 9h8"></path><path d="M8 13h8"></path><path d="M8 17h5"></path></svg>
                                             {% elif child.url == "bsecp:module-list" %}

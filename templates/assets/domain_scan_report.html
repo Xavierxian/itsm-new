@@ -1,0 +1,793 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ page_title }} | ITSM 平台{% endblock %}
+{% block page_title %}{{ page_title }}{% endblock %}
+{% block page_description %}{{ page_description }}{% endblock %}
+
+{% block content %}
+<style>
+    .domain-scan-qualification-v2 {
+        margin: -18px -18px 0;
+        min-height: calc(100dvh - 20px);
+        padding: 14px 18px 8px;
+        background: #fff;
+    }
+
+    .domain-scan-qualification-v2 .summary-strip-v4,
+    .domain-scan-progress-only-v2 {
+        display: none;
+    }
+
+    .domain-scan-qualification-v2 .summary-tile-v4 {
+        background: #fff;
+    }
+
+    .domain-scan-qualification-v2 .surface-card {
+        padding: 0;
+        border: 0;
+        border-radius: 0;
+        background: transparent;
+        box-shadow: none;
+    }
+
+    .domain-scan-qualification-v2 .list-panel-v4-qualification {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        height: calc(100dvh - 168px);
+        min-height: 650px;
+    }
+
+    .domain-scan-qualification-v2 .list-panel-head-v4 {
+        align-items: center;
+        min-height: 36px;
+        margin-bottom: 2px;
+    }
+
+    .domain-scan-titleline-v2 {
+        display: flex;
+        align-items: baseline;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
+    .domain-scan-titleline-v2 h3 {
+        margin: 0;
+        color: #0b1725;
+        font-size: 1.2rem;
+        font-weight: 900;
+        letter-spacing: 0;
+    }
+
+    .domain-scan-titleline-v2 span {
+        color: #1d2f45;
+        font-size: .78rem;
+        font-weight: 750;
+    }
+
+    .domain-scan-titleline-v2 strong {
+        color: #0f5fb8;
+        font-weight: 900;
+    }
+
+    .domain-scan-toolbar-v2 {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .domain-scan-filterbar-v2 {
+        flex: 1 1 420px;
+        display: flex;
+        justify-content: flex-end;
+        min-width: 260px;
+    }
+
+    .domain-scan-search-v2 {
+        width: min(100%, 680px);
+        display: grid;
+        grid-template-columns: minmax(150px, 220px) minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 8px;
+        margin: 0;
+    }
+
+    .domain-scan-search-v2 select,
+    .domain-scan-search-v2 input {
+        width: 100%;
+        height: 40px;
+        border: 1px solid #c9d8e8;
+        border-radius: 7px;
+        background: rgba(248, 251, 255, .92);
+        color: #0f1720;
+        padding: 0 13px;
+        font-size: .88rem;
+        font-weight: 650;
+        outline: none;
+    }
+
+    .domain-scan-search-v2 select {
+        padding-right: 32px;
+    }
+
+    .domain-scan-search-v2 select:focus,
+    .domain-scan-search-v2 input:focus {
+        border-color: #76a9f3;
+        box-shadow: 0 0 0 3px rgba(31, 105, 214, .12);
+    }
+
+    .domain-scan-search-v2 .secondary-button {
+        min-width: 72px;
+        height: 40px;
+        padding: 0 14px;
+        border-radius: 7px;
+        justify-content: center;
+        font-size: .86rem;
+        font-weight: 850;
+    }
+
+    .domain-scan-sort-link-v2 {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        color: inherit;
+        text-decoration: none;
+    }
+
+    .domain-scan-sort-link-v2::after {
+        content: "↕";
+        color: #6b7f98;
+        font-size: .72rem;
+        font-weight: 900;
+    }
+
+    .domain-scan-sort-link-v2.is-asc::after {
+        content: "↑";
+        color: #0f5fb8;
+    }
+
+    .domain-scan-sort-link-v2.is-desc::after {
+        content: "↓";
+        color: #0f5fb8;
+    }
+
+    .domain-scan-toolbar-v2 .primary-button,
+    .domain-scan-toolbar-v2 .secondary-button {
+        min-width: 124px;
+        min-height: 40px;
+        padding: 9px 18px;
+        border-radius: 7px;
+        justify-content: center;
+        white-space: nowrap;
+        font-size: .9rem;
+        font-weight: 900;
+    }
+
+    .domain-scan-toolbar-v2 .secondary-button:disabled {
+        opacity: .55;
+        cursor: not-allowed;
+        transform: none;
+        box-shadow: none;
+    }
+
+    .domain-scan-table-shell-v2 {
+        flex: 1 1 auto;
+        min-height: 0;
+        max-height: none;
+        overflow: auto;
+        -ms-overflow-style: none;
+        scrollbar-width: none;
+        border: 1px solid #c9d8e8;
+        border-radius: 6px;
+        background: #fff;
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, .75);
+    }
+
+    .domain-scan-table-shell-v2::-webkit-scrollbar {
+        width: 0;
+        height: 0;
+        display: none;
+    }
+
+    .domain-scan-table-v2 {
+        width: 100%;
+        min-width: 1120px;
+        border-collapse: separate;
+        border-spacing: 0 7px;
+        table-layout: fixed;
+        padding: 0 6px 6px;
+    }
+
+    .domain-scan-table-v2 .domain-scan-col-domain {
+        width: 15%;
+    }
+
+    .domain-scan-table-v2 .domain-scan-col-status {
+        width: 12%;
+    }
+
+    .domain-scan-table-v2 .domain-scan-col-service {
+        width: 8%;
+    }
+
+    .domain-scan-table-v2 .domain-scan-col-cert {
+        width: 10%;
+    }
+
+    .domain-scan-table-v2 .domain-scan-col-days {
+        width: 7%;
+    }
+
+    .domain-scan-table-v2 .domain-scan-col-risk {
+        width: 8%;
+    }
+
+    .domain-scan-table-v2 .domain-scan-col-detail {
+        width: 40%;
+    }
+
+    .domain-scan-table-v2 th,
+    .domain-scan-table-v2 td {
+        border: 0;
+        color: #0f1720;
+        text-align: left;
+        vertical-align: middle;
+    }
+
+    .domain-scan-table-v2 th {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        padding: 9px 13px;
+        background: #fff;
+        color: #111827;
+        font-size: .78rem;
+        font-weight: 850;
+        white-space: nowrap;
+        border-bottom: 1px solid #d7e3ef;
+    }
+
+    .domain-scan-table-v2 td {
+        padding: 10px 13px;
+        border-top: 1px solid #d7e2ee;
+        border-bottom: 1px solid #d7e2ee;
+        background: #fff;
+        box-shadow: 0 1px 4px rgba(31, 50, 75, .13);
+        font-size: .82rem;
+        line-height: 1.35;
+        word-break: break-word;
+    }
+
+    .domain-scan-table-v2 td:first-child {
+        border-left: 1px solid #d7e2ee;
+        border-radius: 7px 0 0 7px;
+    }
+
+    .domain-scan-table-v2 td:last-child {
+        border-right: 1px solid #d7e2ee;
+        border-radius: 0 7px 7px 0;
+    }
+
+    .domain-scan-table-v2 tbody tr.is-risk-warning td {
+        background: #fffdf7;
+    }
+
+    .domain-scan-table-v2 tbody tr.is-risk-danger td {
+        background: #fff9fa;
+    }
+
+    .domain-scan-table-v2 tbody tr:hover td {
+        background: #f8fbff;
+    }
+
+    .domain-scan-domain-cell-v2 {
+        display: block;
+        width: 210px;
+        max-width: 210px;
+        overflow: hidden;
+        white-space: normal !important;
+    }
+
+    .domain-scan-domain-name-v2 {
+        display: block !important;
+        color: #0b1725;
+        font-size: .9rem;
+        font-weight: 900;
+        line-height: 1.35;
+        overflow-wrap: anywhere !important;
+        word-break: break-all !important;
+    }
+
+    .domain-scan-domain-ip-v2 {
+        display: inline-flex !important;
+        align-items: center;
+        gap: 5px;
+        margin-top: 5px;
+        color: #0f1720;
+        font-size: .8rem;
+        font-variant-numeric: tabular-nums;
+        line-height: 1.3;
+        overflow-wrap: anywhere !important;
+        word-break: break-all !important;
+    }
+
+    .domain-scan-domain-ip-v2::before {
+        content: "";
+        width: 7px;
+        height: 7px;
+        flex: 0 0 auto;
+        border-radius: 999px;
+        background: #25a85a;
+    }
+
+    .domain-scan-domain-ip-v2.is-failed::before {
+        background: #d9534f;
+    }
+
+    .domain-scan-status-stack-v2,
+    .domain-scan-detail-lines-v2 {
+        display: grid;
+        gap: 4px;
+    }
+
+    .domain-scan-status-line-v2 {
+        display: grid;
+        grid-template-columns: 72px minmax(72px, max-content);
+        align-items: center;
+        gap: 8px;
+        white-space: nowrap;
+    }
+
+    .domain-scan-status-line-v2 span:first-child {
+        font-weight: 850;
+    }
+
+    .domain-scan-chip-v2 {
+        display: inline-flex;
+        align-items: center;
+        min-height: 21px;
+        padding: 1px 8px;
+        border-radius: 5px;
+        border: 1px solid #cfe0f3;
+        background: #edf3fa;
+        color: #264a72;
+        font-size: .76rem;
+        font-weight: 800;
+        white-space: nowrap;
+    }
+
+    .domain-scan-chip-v2.is-success {
+        border-color: #97d8b8;
+        background: #eaf8f1;
+        color: #14734d;
+    }
+
+    .domain-scan-chip-v2.is-warning {
+        border-color: #e7bf63;
+        background: #fff4d6;
+        color: #9a6507;
+    }
+
+    .domain-scan-chip-v2.is-danger {
+        border-color: #e2a5ad;
+        background: #fff0f2;
+        color: #a2384b;
+    }
+
+    .domain-scan-days-v2 {
+        display: inline-block;
+        min-width: 56px;
+        color: #14734d;
+        font-size: 1.05rem;
+        font-weight: 950;
+        white-space: nowrap;
+    }
+
+    .domain-scan-days-v2.is-warning {
+        color: #c26a00;
+    }
+
+    .domain-scan-days-v2.is-danger {
+        color: #c26a00;
+    }
+
+    .domain-scan-table-v2 td .domain-scan-days-v2 {
+        color: #14734d !important;
+    }
+
+    .domain-scan-table-v2 td .domain-scan-days-v2.is-warning,
+    .domain-scan-table-v2 td .domain-scan-days-v2.is-danger {
+        color: #c26a00 !important;
+    }
+
+    .domain-scan-risk-chip-v2 {
+        min-width: 54px;
+        min-height: 28px;
+        padding: 3px 10px;
+        font-size: .86rem;
+        font-weight: 900;
+    }
+
+    .domain-scan-cert-cell-v2 {
+        display: grid;
+        gap: 2px;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .domain-scan-cert-cell-v2 span {
+        display: block;
+    }
+
+    .domain-scan-cert-cell-v2 small {
+        color: #111827;
+        font-size: .78rem;
+        font-weight: 800;
+    }
+
+    .domain-scan-service-v2 {
+        display: grid;
+        grid-template-columns: 24px minmax(0, 1fr);
+        align-items: center;
+        gap: 5px;
+    }
+
+    .domain-scan-service-icon-v2 {
+        width: 20px;
+        height: 20px;
+        color: #24384f;
+    }
+
+    .domain-scan-service-v2 strong {
+        display: block;
+        font-size: .88rem;
+        line-height: 1.2;
+    }
+
+    .domain-scan-service-v2 small {
+        display: block;
+        margin-top: 2px;
+        color: #0f1720;
+        font-size: .78rem;
+        line-height: 1.15;
+    }
+
+    .domain-scan-detail-lines-v2 {
+        max-height: none;
+        overflow: visible;
+        color: #0f1720;
+        font-size: .76rem;
+        line-height: 1.32;
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+
+    .domain-scan-detail-lines-v2 div {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        display: -webkit-box;
+        -webkit-line-clamp: 1;
+        -webkit-box-orient: vertical;
+    }
+
+    .domain-scan-detail-lines-v2 .domain-scan-detail-issuer-v2 {
+        display: block;
+        -webkit-line-clamp: unset;
+        overflow: visible;
+        text-overflow: clip;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        word-break: break-word;
+    }
+
+    .domain-scan-detail-lines-v2 div::before {
+        content: "●";
+        margin-right: 5px;
+        color: #4c6078;
+        font-size: .68rem;
+    }
+
+    .domain-scan-detail-lines-v2 strong {
+        color: #0f1720;
+        font-weight: 850;
+    }
+
+    .domain-scan-detail-muted-v2 {
+        color: #516b88;
+    }
+
+    .domain-scan-pagination-v2 {
+        margin: 8px 6px 0;
+        padding: 10px 12px;
+        border: 1px solid #c9d8e8;
+        border-radius: 6px;
+        background: #fff;
+    }
+
+    @media (min-width: 981px) {
+        .domain-scan-qualification-v2 {
+            min-height: calc(100dvh / var(--app-shell-desktop-scale, 1) - 20px);
+        }
+
+        .domain-scan-qualification-v2 .list-panel-v4-qualification {
+            height: calc(100dvh / var(--app-shell-desktop-scale, 1) - 132px);
+        }
+    }
+
+    @media (max-width: 760px) {
+        .domain-scan-qualification-v2 {
+            margin: -12px -12px 0;
+            padding: 12px;
+        }
+
+        .domain-scan-qualification-v2 .list-panel-v4-qualification {
+            height: auto;
+            min-height: auto;
+        }
+
+        .domain-scan-table-shell-v2 {
+            min-height: 520px;
+        }
+
+        .domain-scan-toolbar-v2,
+        .domain-scan-filterbar-v2,
+        .domain-scan-search-v2,
+        .domain-scan-toolbar-v2 .primary-button,
+        .domain-scan-toolbar-v2 .secondary-button {
+            width: 100%;
+        }
+    }
+</style>
+
+<div class="domain-scan-qualification-v2">
+    <section class="summary-strip-v4 summary-strip-v4-portmaplike" aria-label="扫描统计">
+        <article class="summary-tile-v4 is-clickable{% if not active_risk %} is-active{% endif %}">
+            <div class="summary-icon-v4" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="M12 3l8 4-8 4-8-4 8-4z"></path><path d="M4 12l8 4 8-4"></path><path d="M4 17l8 4 8-4"></path></svg>
+            </div>
+            <div class="summary-copy-v4"><strong data-domain-scan-total>{{ summary.total }}</strong><span>Total</span></div>
+            <a class="summary-card-link-v4" href="{{ risk_filter_urls.all }}" aria-label="筛选全部"></a>
+        </article>
+        <article class="summary-tile-v4 is-success is-clickable{% if active_risk == 'ok' %} is-active{% endif %}">
+            <div class="summary-icon-v4" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"></circle><path d="M8.5 12.5l2.2 2.2 4.8-5.2"></path></svg>
+            </div>
+            <div class="summary-copy-v4"><strong data-domain-scan-ok>{{ summary.ok }}</strong><span>正常</span></div>
+            <a class="summary-card-link-v4" href="{{ risk_filter_urls.ok }}" aria-label="筛选正常"></a>
+        </article>
+        <article class="summary-tile-v4 is-warning is-clickable{% if active_risk == 'warn' %} is-active{% endif %}">
+            <div class="summary-icon-v4" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"></circle><path d="M12 8v5"></path><circle cx="12" cy="16.5" r="0.8" fill="currentColor" stroke="none"></circle></svg>
+            </div>
+            <div class="summary-copy-v4"><strong data-domain-scan-warn>{{ summary.warn }}</strong><span>预警</span></div>
+            <a class="summary-card-link-v4" href="{{ risk_filter_urls.warn }}" aria-label="筛选预警"></a>
+        </article>
+        <article class="summary-tile-v4 is-warning is-clickable{% if active_days == 'lt30' %} is-active{% endif %}">
+            <div class="summary-icon-v4" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"></circle><path d="M12 7v6"></path><path d="M9.5 16h5"></path></svg>
+            </div>
+            <div class="summary-copy-v4"><strong data-domain-scan-ssl-warning>{{ summary.ssl_warning }}</strong><span>&lt;30天</span></div>
+            <a class="summary-card-link-v4" href="{{ risk_filter_urls.ssl_warning }}" aria-label="筛选剩余天数小于30天"></a>
+        </article>
+        <article class="summary-tile-v4 is-danger is-clickable{% if active_risk == 'error' %} is-active{% endif %}">
+            <div class="summary-icon-v4" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"></circle><path d="M12 8v4"></path><path d="M12 16h.01"></path></svg>
+            </div>
+            <div class="summary-copy-v4"><strong data-domain-scan-error>{{ summary.error }}</strong><span>异常</span></div>
+            <a class="summary-card-link-v4" href="{{ risk_filter_urls.error }}" aria-label="筛选异常"></a>
+        </article>
+    </section>
+
+    <section class="surface-card surface-card-spacious subpage-panel-v2 list-panel-v4 list-panel-v4-qualification">
+        <div class="list-panel-head-v4">
+            <div class="domain-scan-titleline-v2">
+                <span data-domain-scan-subtitle>
+                    {% if has_scanned %}
+                        已完成 {{ scan_job.completed|default:0 }} / {{ summary.total }} 个域名
+                    {% else %}
+                        等待扫描，共 {{ scan_scope_count }} 个域名
+                    {% endif %}
+                </span>
+                <span><strong data-domain-scan-percent>{{ scan_progress }}%</strong> 扫描完成</span>
+            </div>
+            <div class="list-toolbar-v4">
+                <div class="domain-scan-filterbar-v2">
+                    <form class="domain-scan-search-v2" method="get">
+                        {% for key, value in search_hidden_pairs %}
+                            <input type="hidden" name="{{ key }}" value="{{ value }}">
+                        {% endfor %}
+                        <label class="sr-only" for="domain-scan-root-domain">一级域名</label>
+                        <select id="domain-scan-root-domain" name="root_domain" data-auto-submit-select>
+                            <option value="">全部一级域名</option>
+                            {% for root_domain in root_domain_options %}
+                                <option value="{{ root_domain }}" {% if root_domain == active_root_domain %}selected{% endif %}>{{ root_domain }}</option>
+                            {% endfor %}
+                        </select>
+                        <input type="search" name="q" value="{{ query }}" placeholder="搜索域名或 IP">
+                        <input type="hidden" name="page" value="1">
+                        <button class="secondary-button" type="submit">搜索</button>
+                    </form>
+                </div>
+                <div class="domain-scan-toolbar-v2">
+                    <form method="post">
+                        {% csrf_token %}
+                        <input type="hidden" name="job_id" value="{{ scan_job.id|default:'' }}">
+                        <button class="secondary-button" type="submit" name="format" value="csv" {% if not has_scanned %}disabled{% endif %}>↓ 导出 CSV</button>
+                    </form>
+                    <form method="post">
+                        {% csrf_token %}
+                        <button class="primary-button" type="submit" name="scan" value="1" {% if scan_is_running %}disabled{% endif %} data-domain-scan-button>
+                            {% if scan_is_running %}扫描中{% else %}扫描全部域名{% endif %}
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <section class="domain-scan-progress-only-v2" aria-label="扫描进度">
+            <div class="domain-scan-progress-head-v2">
+                <span data-domain-scan-subtitle>
+                    {% if has_scanned %}
+                        已完成 {{ scan_job.completed|default:0 }} / {{ summary.total }} 个域名
+                    {% else %}
+                        等待扫描，共 {{ scan_scope_count }} 个域名
+                    {% endif %}
+                </span>
+                <strong data-domain-scan-percent>{{ scan_progress }}%</strong>
+            </div>
+            <div class="domain-scan-progress-track-v2">
+                <div class="domain-scan-progress-bar-v2" style="width: {{ scan_progress }}%;" data-domain-scan-bar></div>
+            </div>
+            <div class="domain-scan-progress-head-v2">
+                <span data-domain-scan-message>{{ scan_job.message|default:"点击扫描全部域名后开始执行" }}</span>
+            </div>
+        </section>
+
+        <div class="domain-scan-table-shell-v2">
+            <table class="domain-scan-table-v2">
+                <colgroup>
+                    <col class="domain-scan-col-domain">
+                    <col class="domain-scan-col-status">
+                    <col class="domain-scan-col-service">
+                    <col class="domain-scan-col-cert">
+                    <col class="domain-scan-col-days">
+                    <col class="domain-scan-col-risk">
+                    <col class="domain-scan-col-detail">
+                </colgroup>
+                <thead>
+                    <tr>
+                        <th>域名/解析IP</th>
+                        <th>状态</th>
+                        <th>服务类型</th>
+                        <th>证书周期</th>
+                        <th>
+                            <a class="domain-scan-sort-link-v2 {% if active_sort == 'days_asc' %}is-asc{% elif active_sort == 'days_desc' %}is-desc{% endif %}" href="{{ days_sort_url }}">剩余天数</a>
+                        </th>
+                        <th>风险等级</th>
+                        <th>详情</th>
+                    </tr>
+                </thead>
+                <tbody data-domain-scan-rows>
+                    {% include "assets/partials/domain_scan_rows.html" %}
+                </tbody>
+            </table>
+        </div>
+
+        {% if page_obj %}
+            <nav class="list-pagination-v4 domain-scan-pagination-v2" aria-label="分页导航">
+                <div class="pagination-summary-v4">
+                    <form class="pagination-size-v4" method="get">
+                        {% for key, value in per_page_hidden_pairs %}
+                            <input type="hidden" name="{{ key }}" value="{{ value }}">
+                        {% endfor %}
+                        <label for="domain-scan-per-page-bottom">每页</label>
+                        <select id="domain-scan-per-page-bottom" name="per_page" data-auto-submit-select>
+                            {% for option in paginate_by_options %}
+                                <option value="{{ option }}" {% if option == current_per_page %}selected{% endif %}>{{ option }} 条/页</option>
+                            {% endfor %}
+                        </select>
+                        <input type="hidden" name="page" value="1">
+                    </form>
+                    <div class="pagination-meta-v4">
+                        第 {{ page_obj.number }} / {{ page_obj.paginator.num_pages }} 页
+                    </div>
+                </div>
+                <div class="pagination-actions-v4">
+                    {% if page_obj.has_previous %}
+                        <a class="secondary-button" href="?{% if pagination_query %}{{ pagination_query }}&{% endif %}page=1">首页</a>
+                        <a class="secondary-button" href="?{% if pagination_query %}{{ pagination_query }}&{% endif %}page={{ page_obj.previous_page_number }}">上一页</a>
+                    {% else %}
+                        <span class="secondary-button is-disabled" aria-disabled="true">首页</span>
+                        <span class="secondary-button is-disabled" aria-disabled="true">上一页</span>
+                    {% endif %}
+                    {% if page_obj.has_next %}
+                        <a class="secondary-button" href="?{% if pagination_query %}{{ pagination_query }}&{% endif %}page={{ page_obj.next_page_number }}">下一页</a>
+                        <a class="secondary-button" href="?{% if pagination_query %}{{ pagination_query }}&{% endif %}page={{ page_obj.paginator.num_pages }}">末页</a>
+                    {% else %}
+                        <span class="secondary-button is-disabled" aria-disabled="true">下一页</span>
+                        <span class="secondary-button is-disabled" aria-disabled="true">末页</span>
+                    {% endif %}
+                </div>
+            </nav>
+        {% endif %}
+    </section>
+</div>
+
+<script>
+    (function () {
+        var jobId = "{{ scan_job.id|default:'' }}";
+        var isRunning = {{ scan_is_running|yesno:"true,false" }};
+        if (!jobId || !isRunning) {
+            return;
+        }
+
+        var progressUrl = "{% url 'assets:domain-scan-progress' %}?job=" + encodeURIComponent(jobId)
+            + "&page={{ page_obj.number|default:1 }}"
+            + "&per_page={{ current_per_page|default:10 }}"
+            + "&q={{ query|urlencode }}"
+            + "&risk={{ active_risk|default:'' }}"
+            + "&days={{ active_days|default:'' }}"
+            + "&root_domain={{ active_root_domain|urlencode }}"
+            + "&sort={{ active_sort|default:'' }}";
+        var timer = null;
+        var completedCount = {{ scan_job.completed|default:0 }};
+
+        function setText(selector, value) {
+            var node = document.querySelector(selector);
+            if (node) {
+                node.textContent = value;
+            }
+        }
+
+        function updateProgress(payload) {
+            if (!payload || !payload.exists) {
+                return;
+            }
+
+            var summary = payload.summary || {};
+            setText("[data-domain-scan-total]", summary.total || payload.total || 0);
+            setText("[data-domain-scan-ok]", summary.ok || 0);
+            setText("[data-domain-scan-warn]", summary.warn || 0);
+            setText("[data-domain-scan-ssl-warning]", summary.ssl_warning || 0);
+            setText("[data-domain-scan-error]", summary.error || 0);
+            setText("[data-domain-scan-message]", payload.message || "扫描中");
+            setText("[data-domain-scan-percent]", payload.progress + "%");
+            setText("[data-domain-scan-subtitle]", "已完成 " + payload.completed + " / " + payload.total + " 个域名");
+
+            var bar = document.querySelector("[data-domain-scan-bar]");
+            if (bar) {
+                bar.style.width = payload.progress + "%";
+            }
+
+            var rows = document.querySelector("[data-domain-scan-rows]");
+            if (rows && payload.rows_html) {
+                rows.innerHTML = payload.rows_html;
+            }
+            completedCount = payload.completed;
+
+            var button = document.querySelector("[data-domain-scan-button]");
+            if (button && !payload.is_running) {
+                button.disabled = false;
+                button.textContent = "扫描全部域名";
+            }
+
+            if (!payload.is_running && timer) {
+                clearInterval(timer);
+                timer = null;
+            }
+        }
+
+        function poll() {
+            fetch(progressUrl + "&completed=" + encodeURIComponent(completedCount), {
+                headers: {"X-Requested-With": "XMLHttpRequest"},
+                credentials: "same-origin"
+            })
+                .then(function (response) { return response.json(); })
+                .then(updateProgress)
+                .catch(function () {});
+        }
+
+        poll();
+        timer = window.setInterval(poll, 2000);
+    })();
+</script>
+{% endblock %}
