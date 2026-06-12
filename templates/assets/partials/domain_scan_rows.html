@@ -24,9 +24,9 @@
                     </span>
                 </div>
                 <div class="domain-scan-status-line-v2">
-                    <span>HTTP</span>
-                    <span class="domain-scan-chip-v2 {% if item.http_ok %}is-success{% else %}is-danger{% endif %}">
-                        {{ item.http_status }}
+                    <span>TCP 80</span>
+                    <span class="domain-scan-chip-v2 {% if item.tcp_80_ok %}is-success{% else %}is-danger{% endif %}">
+                        {% if item.tcp_80_ok %}正常{% else %}失败{% endif %}
                     </span>
                 </div>
             </div>
@@ -52,10 +52,9 @@
         </td>
         <td>
             <span
-                class="domain-scan-days-v2 {% if item.ssl_days_left <= 30 %}is-warning{% endif %}"
-                style="color: {% if item.ssl_days_left > 30 %}#14734d{% elif item.ssl_days_left >= 0 %}#c26a00{% else %}#64748b{% endif %};"
+                class="domain-scan-days-v2 is-{{ item.ssl_days_tone }}"
             >
-                {% if item.ssl_days_left >= 0 %}{{ item.ssl_days_left }}天{% else %}--{% endif %}
+                {{ item.ssl_days_label }}
             </span>
         </td>
         <td><span class="domain-scan-chip-v2 domain-scan-risk-chip-v2 is-{{ item.risk_tone }}">{{ item.risk_label }}</span></td>
@@ -64,10 +63,10 @@
                 <div><strong>风险原因：</strong>{{ item.risk_reason|default:"-" }}</div>
                 {% if item.ssl_subject %}<div class="domain-scan-detail-muted-v2"><strong>证书主体：</strong>{{ item.ssl_subject }}</div>{% endif %}
                 {% if item.ssl_issuer %}<div class="domain-scan-detail-muted-v2 domain-scan-detail-issuer-v2"><strong>发行所：</strong>{{ item.ssl_issuer }}</div>{% endif %}
-                {% if item.http_error %}<div><strong>HTTP 错误：</strong>{{ item.http_error }}</div>{% endif %}
                 {% if item.service_type_reason %}<div><strong>API 错误：</strong>{{ item.service_type_reason }}</div>{% endif %}
                 {% if item.dns_error %}<div><strong>DNS 错误：</strong>{{ item.dns_error }}</div>{% endif %}
                 {% if item.tcp_443_error %}<div><strong>TCP 错误：</strong>{{ item.tcp_443_error }}</div>{% endif %}
+                {% if item.tcp_80_error %}<div><strong>TCP 80 错误：</strong>{{ item.tcp_80_error }}</div>{% endif %}
                 {% if item.ssl_error %}<div><strong>SSL 错误：</strong>{{ item.ssl_error }}</div>{% endif %}
             </div>
         </td>

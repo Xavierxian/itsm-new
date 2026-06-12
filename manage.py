@@ -4,6 +4,21 @@ import os
 import sys
 
 
+def suppress_runserver_idle_timeouts():
+    """Hide harmless keep-alive socket timeouts from Django's dev server."""
+    import socketserver
+
+    original_handle_error = socketserver.BaseServer.handle_error
+
+    def handle_error(self, request, client_address):
+        _exc_type, exc, _traceback = sys.exc_info()
+        if isinstance(exc, TimeoutError):
+            return
+        return original_handle_error(self, request, client_address)
+
+    socketserver.BaseServer.handle_error = handle_error
+
+
 def main():
     """Run administrative tasks."""
     os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
@@ -16,12 +31,15 @@ def main():
             "forget to activate a virtual environment?"
         ) from exc
 
-    if len(sys.argv) > 1 and sys.argv[1] == "runserver" and os.environ.get("RUN_MAIN") != "true":
-        from config.bootstrap import ensure_schema
-        from config.dev_scheduler import maybe_start_runserver_scheduler
+    if len(sys.argv) > 1 and sys.argv[1] == "runserver":
+        suppress_runserver_idle_timeouts()
 
-        ensure_schema()
-        maybe_start_runserver_scheduler(sys.argv)
+        if os.environ.get("RUN_MAIN") != "true":
+            from config.bootstrap import ensure_schema
+            from config.dev_scheduler import maybe_start_runserver_scheduler
+
+            ensure_schema()
+            maybe_start_runserver_scheduler(sys.argv)
 
     execute_from_command_line(sys.argv)
 

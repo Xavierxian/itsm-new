@@ -1,8 +1,10 @@
 import csv
+import importlib
 import io
 import re
 import socket
 import ssl
+import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import asdict, dataclass, fields
 from datetime import datetime, timedelta, timezone
@@ -40,6 +42,8 @@ class ScanResult:
     dns_error: str = ""
     tcp_443_ok: bool = False
     tcp_443_error: str = ""
+    tcp_80_ok: bool = False
+    tcp_80_error: str = ""
     http_ok: bool = False
     http_status: str = "未检测"
     http_error: str = ""
@@ -58,11 +62,44 @@ class ScanResult:
 
     @property
     def risk_label(self):
+        if self.risk_level == "WARN":
+            if self.ssl_is_expired:
+                return "已过期"
+            if self.ssl_expires_soon:
+                return "即将到期"
         return {"OK": "正常", "WARN": "预警", "ERROR": "异常"}.get(self.risk_level, "未知")
 
     @property
     def risk_tone(self):
         return {"OK": "success", "WARN": "warning", "ERROR": "danger"}.get(self.risk_level, "neutral")
+
+    @property
+    def cert_period_ok(self):
+        return self.ssl_ok and self.ssl_issue_date != "N/A" and self.ssl_expire_date != "N/A"
+
+    @property
+    def ssl_is_expired(self):
+        return self.cert_period_ok and self.ssl_days_left < 0
+
+    @property
+    def ssl_expires_soon(self):
+        return self.cert_period_ok and 0 <= self.ssl_days_left < SSL_WARN_DAYS
+
+    @property
+    def ssl_days_label(self):
+        if not self.cert_period_ok:
+            return "--"
+        if self.ssl_is_expired:
+            return f"已过期{abs(self.ssl_days_left)}天"
+        return f"{self.ssl_days_left}天"
+
+    @property
+    def ssl_days_tone(self):
+        if self.ssl_is_expired:
+            return "danger"
+        if self.ssl_expires_soon:
+            return "warning"
+        return "success" if self.cert_period_ok else "neutral"
 
 
 def now_str() -> str:
@@ -91,6 +128,33 @@ def ensure_cn_datetime(value: datetime) -> datetime:
     if value.tzinfo is None:
         value = value.replace(tzinfo=timezone.utc)
     return value.astimezone(CN_TZ)
+
+
+def cert_info_from_x509(cert) -> Tuple[bool, str, str, int, str, str, str]:
+    issue_time = ensure_cn_datetime(cert_datetime(cert, "not_valid_before_utc", "not_valid_before"))
+    expire_time = ensure_cn_datetime(cert_datetime(cert, "not_valid_after_utc", "not_valid_after"))
+    days_left = (expire_time - datetime.now(CN_TZ)).days
+    return (
+        True,
+        issue_time.strftime("%Y-%m-%d %H:%M:%S"),
+        expire_time.strftime("%Y-%m-%d %H:%M:%S"),
+        days_left,
+        cert_name_to_string(cert.subject),
+        cert_name_to_string(cert.issuer),
+        "",
+    )
+
+
+def refresh_ssl_days_left(result: ScanResult) -> ScanResult:
+    if not result.cert_period_ok:
+        return result
+    try:
+        expire_time = datetime.strptime(result.ssl_expire_date, "%Y-%m-%d %H:%M:%S")
+    except (TypeError, ValueError):
+        return result
+    expire_time = expire_time.replace(tzinfo=CN_TZ)
+    result.ssl_days_left = (expire_time - datetime.now(CN_TZ)).days
+    return result
 
 
 def parse_domain_input(raw_text: str) -> List[dict]:
@@ -143,12 +207,68 @@ def resolve_domain(domain: str) -> Tuple[bool, str, str]:
         socket.setdefaulttimeout(old_timeout)
 
 
-def check_tcp_443(domain: str) -> Tuple[bool, str]:
+def check_tcp_port(domain: str, port: int) -> Tuple[bool, str]:
     try:
-        with socket.create_connection((domain, 443), timeout=TCP_TIMEOUT):
+        with socket.create_connection((domain, port), timeout=TCP_TIMEOUT):
             return True, ""
     except Exception as exc:
         return False, short_error(exc)
+
+
+def check_tcp_443(domain: str) -> Tuple[bool, str]:
+    return check_tcp_port(domain, 443)
+
+
+def check_tcp_80(domain: str) -> Tuple[bool, str]:
+    return check_tcp_port(domain, 80)
+
+
+def get_ssl_cert_info_with_pyopenssl(domain: str) -> Tuple[bool, str, str, int, str, str, str]:
+    try:
+        importlib.invalidate_caches()
+        from OpenSSL import SSL
+    except Exception as exc:
+        return False, "N/A", "N/A", -1, "", "", short_error(exc)
+
+    sock = None
+    conn = None
+    try:
+        context = SSL.Context(SSL.TLS_CLIENT_METHOD)
+        context.set_verify(SSL.VERIFY_NONE, lambda *args: True)
+
+        sock = socket.create_connection((domain, 443), timeout=SSL_TIMEOUT)
+        sock.setblocking(False)
+        conn = SSL.Connection(context, sock)
+        conn.set_tlsext_host_name(domain.encode("idna"))
+        conn.set_connect_state()
+
+        deadline = time.monotonic() + SSL_TIMEOUT
+        while True:
+            try:
+                conn.do_handshake()
+                break
+            except (SSL.WantReadError, SSL.WantWriteError):
+                if time.monotonic() >= deadline:
+                    raise TimeoutError("PyOpenSSL TLS handshake timed out")
+                time.sleep(0.05)
+
+        cert = conn.get_peer_certificate()
+        if not cert:
+            return False, "N/A", "N/A", -1, "", "", "未获取到证书"
+        return cert_info_from_x509(cert.to_cryptography())
+    except Exception as exc:
+        return False, "N/A", "N/A", -1, "", "", short_error(exc)
+    finally:
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass
+        elif sock is not None:
+            try:
+                sock.close()
+            except Exception:
+                pass
 
 
 def get_ssl_cert_info(domain: str) -> Tuple[bool, str, str, int, str, str, str]:
@@ -181,20 +301,14 @@ def get_ssl_cert_info(domain: str) -> Tuple[bool, str, str, int, str, str, str]:
                 last_error = "未获取到证书"
                 continue
             cert = x509.load_der_x509_certificate(cert_bin)
-            issue_time = ensure_cn_datetime(cert_datetime(cert, "not_valid_before_utc", "not_valid_before"))
-            expire_time = ensure_cn_datetime(cert_datetime(cert, "not_valid_after_utc", "not_valid_after"))
-            days_left = (expire_time - datetime.now(CN_TZ)).days
-            return (
-                True,
-                issue_time.strftime("%Y-%m-%d %H:%M:%S"),
-                expire_time.strftime("%Y-%m-%d %H:%M:%S"),
-                days_left,
-                cert_name_to_string(cert.subject),
-                cert_name_to_string(cert.issuer),
-                "",
-            )
+            return cert_info_from_x509(cert)
         except Exception as exc:
             last_error = short_error(exc)
+    fallback_result = get_ssl_cert_info_with_pyopenssl(domain)
+    if fallback_result[0]:
+        return fallback_result
+    if fallback_result[-1]:
+        last_error = f"{last_error}; PyOpenSSL fallback: {fallback_result[-1]}" if last_error else fallback_result[-1]
     return False, "N/A", "N/A", -1, "", "", last_error
 
 
@@ -268,24 +382,29 @@ def check_http_status(domain: str, configured_type: str = "") -> Tuple[bool, str
 
 
 def build_risk(result: ScanResult) -> ScanResult:
+    result = refresh_ssl_days_left(result)
     reasons = []
+    port_ok = result.tcp_443_ok or result.tcp_80_ok
+    has_error = False
+
     if not result.dns_ok:
         reasons.append("DNS解析失败")
-    if not result.tcp_443_ok:
-        reasons.append("TCP 443连接失败")
-    if not result.http_ok:
-        reasons.append("HTTP访问异常")
-    if not result.ssl_ok:
-        reasons.append("SSL证书探测失败")
-    elif result.ssl_days_left <= SSL_DANGER_DAYS:
-        reasons.append(f"SSL证书即将过期，剩余 {result.ssl_days_left} 天")
-    elif result.ssl_days_left <= SSL_WARN_DAYS:
-        reasons.append(f"SSL证书进入预警期，剩余 {result.ssl_days_left} 天")
+        has_error = True
+    if not port_ok:
+        reasons.append("TCP 443和80端口均连接失败")
+        has_error = True
+    if not result.cert_period_ok:
+        reasons.append("证书周期未获取")
+        has_error = True
+    elif result.ssl_is_expired:
+        reasons.append(f"SSL证书已过期 {abs(result.ssl_days_left)} 天")
+    elif result.ssl_expires_soon:
+        reasons.append(f"SSL证书即将到期，剩余 {result.ssl_days_left} 天")
 
     if not reasons:
         result.risk_level = "OK"
         result.risk_reason = "正常"
-    elif any("失败" in item or "异常" in item or "即将过期" in item for item in reasons):
+    elif has_error:
         result.risk_level = "ERROR"
         result.risk_reason = "；".join(reasons)
     else:
@@ -305,6 +424,7 @@ def timeout_result(asset: dict, reason: str = "扫描超时") -> ScanResult:
         risk_reason=reason,
         dns_error=reason,
         tcp_443_error=reason,
+        tcp_80_error=reason,
         http_error=reason,
         ssl_error=reason,
     )
@@ -326,6 +446,7 @@ def scan_one(asset: dict) -> ScanResult:
 
     result.dns_ok, result.ip_list, result.dns_error = resolve_domain(domain)
     result.tcp_443_ok, result.tcp_443_error = check_tcp_443(domain)
+    result.tcp_80_ok, result.tcp_80_error = check_tcp_80(domain)
     (
         result.http_ok,
         result.http_status,
@@ -364,25 +485,68 @@ def scan_result_to_dict(result: ScanResult) -> dict:
 
 def scan_result_from_dict(payload: dict) -> ScanResult:
     valid_fields = {field.name for field in fields(ScanResult)}
-    return ScanResult(**{key: value for key, value in (payload or {}).items() if key in valid_fields})
+    result = ScanResult(**{key: value for key, value in (payload or {}).items() if key in valid_fields})
+    return build_risk(result)
 
 
 def build_summary(results: Iterable[ScanResult]) -> dict:
     rows = list(results)
+    dns_error_count = sum(1 for item in rows if not item.dns_ok)
     return {
         "total": len(rows),
         "ok": sum(1 for item in rows if item.risk_level == "OK"),
         "warn": sum(1 for item in rows if item.risk_level == "WARN"),
         "error": sum(1 for item in rows if item.risk_level == "ERROR"),
-        "ssl_warning": sum(1 for item in rows if 0 <= item.ssl_days_left < SSL_WARN_DAYS),
+        "dns_error": dns_error_count,
+        "ssl_warning": dns_error_count,
     }
 
 
 def build_csv(results: Iterable[ScanResult]) -> str:
     output = io.StringIO()
-    fieldnames = list(asdict(ScanResult(domain="")).keys())
+    fieldnames = [
+        "域名",
+        "解析IP",
+        "TCP 443",
+        "TCP 80",
+        "服务类型",
+        "证书颁发日期",
+        "证书截止日期",
+        "剩余天数",
+        "风险等级",
+        "详情",
+    ]
     writer = csv.DictWriter(output, fieldnames=fieldnames)
     writer.writeheader()
     for result in results:
-        writer.writerow(asdict(result))
+        detail_parts = [f"风险原因：{result.risk_reason or '-'}"]
+        if result.ssl_subject:
+            detail_parts.append(f"证书主体：{result.ssl_subject}")
+        if result.ssl_issuer:
+            detail_parts.append(f"发行所：{result.ssl_issuer}")
+        if result.service_type_reason:
+            detail_parts.append(f"API 错误：{result.service_type_reason}")
+        if result.dns_error:
+            detail_parts.append(f"DNS 错误：{result.dns_error}")
+        if result.tcp_443_error:
+            detail_parts.append(f"TCP 错误：{result.tcp_443_error}")
+        if result.tcp_80_error:
+            detail_parts.append(f"TCP 80 错误：{result.tcp_80_error}")
+        if result.ssl_error:
+            detail_parts.append(f"SSL 错误：{result.ssl_error}")
+
+        writer.writerow(
+            {
+                "域名": result.domain,
+                "解析IP": result.ip_list if result.dns_ok else "解析失败",
+                "TCP 443": "正常" if result.tcp_443_ok else "失败",
+                "TCP 80": "正常" if result.tcp_80_ok else "失败",
+                "服务类型": result.service_type or "-",
+                "证书颁发日期": result.ssl_issue_date if result.ssl_issue_date != "N/A" else "-",
+                "证书截止日期": result.ssl_expire_date if result.ssl_expire_date != "N/A" else "-",
+                "剩余天数": result.ssl_days_label,
+                "风险等级": result.risk_label,
+                "详情": "；".join(detail_parts),
+            }
+        )
     return output.getvalue()

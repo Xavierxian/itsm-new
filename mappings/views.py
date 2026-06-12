@@ -375,6 +375,7 @@ class DomainMappingListView(SearchableListView):
         ("类型", "record_type"),
         ("线路", "record_line"),
         ("记录值", "record_value"),
+        ("备注", "comment"),
         ("状态", "status_label"),
         ("更新时间", "updated_at"),
     ]

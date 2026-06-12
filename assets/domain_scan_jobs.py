@@ -353,7 +353,7 @@ def job_results(job):
 
 def job_summary(job):
     if not job:
-        return {"total": 0, "ok": 0, "warn": 0, "error": 0, "ssl_warning": 0}
+        return {"total": 0, "ok": 0, "warn": 0, "error": 0, "dns_error": 0, "ssl_warning": 0}
     summary = build_summary(job_results(job))
     summary["total"] = int(job.get("total") or summary["total"])
     return summary

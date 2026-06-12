@@ -4826,7 +4826,9 @@ body {
 }
 
 .list-panel-v4-domainmap .data-table-v4list {
+    width: 100%;
     min-width: 1180px;
+    table-layout: fixed;
 }
 
 .list-panel-v4-domainmap .data-table-v4list thead th {
@@ -4842,14 +4844,32 @@ body {
     vertical-align: middle;
 }
 
+.list-panel-v4-domainmap .data-table-v4list thead th:nth-child(1) { width: 9%; }
+.list-panel-v4-domainmap .data-table-v4list thead th:nth-child(2) { width: 22%; }
+.list-panel-v4-domainmap .data-table-v4list thead th:nth-child(3) { width: 5%; }
+.list-panel-v4-domainmap .data-table-v4list thead th:nth-child(4) { width: 7%; }
+.list-panel-v4-domainmap .data-table-v4list thead th:nth-child(5) { width: 15%; }
+.list-panel-v4-domainmap .data-table-v4list thead th:nth-child(6) { width: 22%; }
+.list-panel-v4-domainmap .data-table-v4list thead th:nth-child(7) { width: 8%; }
+.list-panel-v4-domainmap .data-table-v4list thead th:nth-child(8) { width: 12%; }
+
 .list-panel-v4-domainmap .cell-v4-fqdn {
     font-weight: 700;
     color: #173f73;
+    overflow-wrap: anywhere;
 }
 
 .list-panel-v4-domainmap .cell-v4-record_value {
     font-family: "Consolas", "Menlo", "Aptos Mono", monospace;
     letter-spacing: 0.01em;
+    overflow-wrap: anywhere;
+}
+
+.list-panel-v4-domainmap .cell-v4-comment {
+    white-space: normal;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+    word-break: break-word;
 }
 
 .list-panel-v4-domainmap .cell-v4-record_type,

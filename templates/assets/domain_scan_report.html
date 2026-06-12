@@ -76,20 +76,61 @@
         gap: 8px;
     }
 
+    .domain-scan-qualification-v2 .list-toolbar-v4 {
+        flex: 1 1 auto !important;
+        min-width: 0 !important;
+    }
+
     .domain-scan-filterbar-v2 {
-        flex: 1 1 420px;
-        display: flex;
-        justify-content: flex-end;
-        min-width: 260px;
+        flex: 1 1 760px !important;
+        display: grid !important;
+        grid-template-columns: max-content minmax(360px, 680px) !important;
+        justify-content: flex-end !important;
+        align-items: center !important;
+        gap: 8px !important;
+        min-width: 0 !important;
+    }
+
+    .domain-scan-last-scan-v2 {
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 6px;
+        width: max-content !important;
+        min-width: max-content !important;
+        flex: 0 0 auto !important;
+        height: 40px;
+        padding: 0 13px;
+        border: 1px solid #c9d8e8;
+        border-radius: 7px;
+        background: rgba(248, 251, 255, .92);
+        color: #0f1720;
+        font-size: .82rem;
+        font-weight: 800;
+        white-space: nowrap !important;
+    }
+
+    .domain-scan-last-scan-v2 span:first-child {
+        flex: 0 0 auto;
+        color: #516b88;
+        font-weight: 850;
+        white-space: nowrap !important;
+    }
+
+    .domain-scan-last-scan-v2 strong {
+        flex: 0 0 auto;
+        color: #0b1725;
+        font-weight: 900;
+        white-space: nowrap;
     }
 
     .domain-scan-search-v2 {
-        width: min(100%, 680px);
-        display: grid;
-        grid-template-columns: minmax(150px, 220px) minmax(0, 1fr) auto;
-        align-items: center;
-        gap: 8px;
-        margin: 0;
+        width: 100% !important;
+        display: grid !important;
+        grid-template-columns: minmax(150px, 200px) minmax(0, 1fr) auto !important;
+        align-items: center !important;
+        gap: 8px !important;
+        margin: 0 !important;
+        min-width: 0 !important;
     }
 
     .domain-scan-search-v2 select,
@@ -388,16 +429,19 @@
     }
 
     .domain-scan-days-v2.is-danger {
-        color: #c26a00;
+        color: #a2384b;
     }
 
     .domain-scan-table-v2 td .domain-scan-days-v2 {
         color: #14734d !important;
     }
 
-    .domain-scan-table-v2 td .domain-scan-days-v2.is-warning,
-    .domain-scan-table-v2 td .domain-scan-days-v2.is-danger {
+    .domain-scan-table-v2 td .domain-scan-days-v2.is-warning {
         color: #c26a00 !important;
+    }
+
+    .domain-scan-table-v2 td .domain-scan-days-v2.is-danger {
+        color: #a2384b !important;
     }
 
     .domain-scan-risk-chip-v2 {
@@ -524,6 +568,10 @@
             min-height: auto;
         }
 
+        .domain-scan-filterbar-v2 {
+            grid-template-columns: 1fr !important;
+        }
+
         .domain-scan-table-shell-v2 {
             min-height: 520px;
         }
@@ -531,6 +579,7 @@
         .domain-scan-toolbar-v2,
         .domain-scan-filterbar-v2,
         .domain-scan-search-v2,
+        .domain-scan-last-scan-v2,
         .domain-scan-toolbar-v2 .primary-button,
         .domain-scan-toolbar-v2 .secondary-button {
             width: 100%;
@@ -540,7 +589,7 @@
 
 <div class="domain-scan-qualification-v2">
     <section class="summary-strip-v4 summary-strip-v4-portmaplike" aria-label="扫描统计">
-        <article class="summary-tile-v4 is-clickable{% if not active_risk %} is-active{% endif %}">
+        <article class="summary-tile-v4 is-clickable{% if not active_risk and not active_days %} is-active{% endif %}">
             <div class="summary-icon-v4" aria-hidden="true">
                 <svg viewBox="0 0 24 24"><path d="M12 3l8 4-8 4-8-4 8-4z"></path><path d="M4 12l8 4 8-4"></path><path d="M4 17l8 4 8-4"></path></svg>
             </div>
@@ -561,12 +610,12 @@
             <div class="summary-copy-v4"><strong data-domain-scan-warn>{{ summary.warn }}</strong><span>预警</span></div>
             <a class="summary-card-link-v4" href="{{ risk_filter_urls.warn }}" aria-label="筛选预警"></a>
         </article>
-        <article class="summary-tile-v4 is-warning is-clickable{% if active_days == 'lt30' %} is-active{% endif %}">
+        <article class="summary-tile-v4 is-warning is-clickable{% if active_days == 'dns_failed' %} is-active{% endif %}">
             <div class="summary-icon-v4" aria-hidden="true">
                 <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"></circle><path d="M12 7v6"></path><path d="M9.5 16h5"></path></svg>
             </div>
-            <div class="summary-copy-v4"><strong data-domain-scan-ssl-warning>{{ summary.ssl_warning }}</strong><span>&lt;30天</span></div>
-            <a class="summary-card-link-v4" href="{{ risk_filter_urls.ssl_warning }}" aria-label="筛选剩余天数小于30天"></a>
+            <div class="summary-copy-v4"><strong data-domain-scan-dns-error>{{ summary.dns_error }}</strong><span>解析失败</span></div>
+            <a class="summary-card-link-v4" href="{{ risk_filter_urls.dns_error }}" aria-label="筛选解析失败"></a>
         </article>
         <article class="summary-tile-v4 is-danger is-clickable{% if active_risk == 'error' %} is-active{% endif %}">
             <div class="summary-icon-v4" aria-hidden="true">
@@ -591,6 +640,10 @@
             </div>
             <div class="list-toolbar-v4">
                 <div class="domain-scan-filterbar-v2">
+                    <div class="domain-scan-last-scan-v2" aria-label="最近扫描时间">
+                        <span>最近扫描</span>
+                        <strong data-domain-scan-report-time>{{ report_time|default:"--" }}</strong>
+                    </div>
                     <form class="domain-scan-search-v2" method="get">
                         {% for key, value in search_hidden_pairs %}
                             <input type="hidden" name="{{ key }}" value="{{ value }}">
@@ -747,11 +800,12 @@
             setText("[data-domain-scan-total]", summary.total || payload.total || 0);
             setText("[data-domain-scan-ok]", summary.ok || 0);
             setText("[data-domain-scan-warn]", summary.warn || 0);
-            setText("[data-domain-scan-ssl-warning]", summary.ssl_warning || 0);
+            setText("[data-domain-scan-dns-error]", summary.dns_error || 0);
             setText("[data-domain-scan-error]", summary.error || 0);
             setText("[data-domain-scan-message]", payload.message || "扫描中");
             setText("[data-domain-scan-percent]", payload.progress + "%");
             setText("[data-domain-scan-subtitle]", "已完成 " + payload.completed + " / " + payload.total + " 个域名");
+            setText("[data-domain-scan-report-time]", payload.report_time || "--");
 
             var bar = document.querySelector("[data-domain-scan-bar]");
             if (bar) {

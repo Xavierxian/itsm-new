@@ -520,8 +520,8 @@ class DomainScanReportView(LoginRequiredMixin, PermissionRequiredMixin, Template
         if risk in self.risk_filter_map:
             risk_level = self.risk_filter_map[risk]
             filtered = [item for item in filtered if item.risk_level == risk_level]
-        if days == "lt30":
-            filtered = [item for item in filtered if 0 <= item.ssl_days_left < 30]
+        if days == "dns_failed":
+            filtered = [item for item in filtered if not item.dns_ok]
         if query:
             filtered = [
                 item
@@ -537,7 +537,7 @@ class DomainScanReportView(LoginRequiredMixin, PermissionRequiredMixin, Template
         reverse = sort == "days_desc"
         return sorted(
             results,
-            key=lambda item: item.ssl_days_left if item.ssl_days_left >= 0 else 999999,
+            key=lambda item: item.ssl_days_left if item.cert_period_ok else 999999,
             reverse=reverse,
         )
 
@@ -606,7 +606,7 @@ class DomainScanReportView(LoginRequiredMixin, PermissionRequiredMixin, Template
         if active_risk not in self.risk_filter_map:
             active_risk = ""
         active_days = self.request.GET.get("days", "").strip().lower()
-        if active_days != "lt30":
+        if active_days != "dns_failed":
             active_days = ""
         active_sort = self.request.GET.get("sort", "").strip().lower()
         if active_sort not in {"days_asc", "days_desc"}:
@@ -622,7 +622,7 @@ class DomainScanReportView(LoginRequiredMixin, PermissionRequiredMixin, Template
                 "page_description": self.page_description,
                 "results": list(page_obj.object_list),
                 "scan_scope_count": scope_count,
-                "summary": job_summary(job) if job else {"total": scope_count, "ok": 0, "warn": 0, "error": 0, "ssl_warning": 0},
+                "summary": job_summary(job) if job else {"total": scope_count, "ok": 0, "warn": 0, "error": 0, "dns_error": 0, "ssl_warning": 0},
                 "report_time": job.get("finished_at") or job.get("started_at") or job.get("created_at") if job else "",
                 "has_scanned": bool(job),
                 "scan_job": job,
@@ -644,7 +644,7 @@ class DomainScanReportView(LoginRequiredMixin, PermissionRequiredMixin, Template
                     "ok": self._build_list_url(risk="ok", days=""),
                     "warn": self._build_list_url(risk="warn", days=""),
                     "error": self._build_list_url(risk="error", days=""),
-                    "ssl_warning": self._build_list_url(risk="", days="lt30"),
+                    "dns_error": self._build_list_url(risk="", days="dns_failed"),
                 },
                 "paginator": paginator,
                 "page_obj": page_obj,
@@ -702,8 +702,8 @@ class DomainScanProgressApiView(LoginRequiredMixin, PermissionRequiredMixin, Vie
         if risk in self.risk_filter_map:
             risk_level = self.risk_filter_map[risk]
             filtered = [item for item in filtered if item.risk_level == risk_level]
-        if days == "lt30":
-            filtered = [item for item in filtered if 0 <= item.ssl_days_left < 30]
+        if days == "dns_failed":
+            filtered = [item for item in filtered if not item.dns_ok]
         if query:
             filtered = [
                 item
@@ -719,7 +719,7 @@ class DomainScanProgressApiView(LoginRequiredMixin, PermissionRequiredMixin, Vie
         reverse = sort == "days_desc"
         return sorted(
             results,
-            key=lambda item: item.ssl_days_left if item.ssl_days_left >= 0 else 999999,
+            key=lambda item: item.ssl_days_left if item.cert_period_ok else 999999,
             reverse=reverse,
         )
 
