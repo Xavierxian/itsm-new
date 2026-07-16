@@ -32,6 +32,8 @@
         activeRange: "week",
         hoverIndex: -1,
         model: null,
+        animationFrame: null,
+        animationProgress: 1,
     };
 
     if (mailBtn) {
@@ -280,12 +282,18 @@
         }
     }
 
-    function drawSeries(ctx, model, points, color, fillColor) {
+    function drawSeries(ctx, model, points, color, fillColor, revealProgress) {
         if (!points.length) {
             return;
         }
 
         var baselineY = model.padding.top + model.plotHeight;
+        var revealWidth = model.plotWidth * clamp(revealProgress, 0, 1);
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(model.padding.left - 4, model.padding.top - 4, revealWidth + 8, model.plotHeight + 8);
+        ctx.clip();
+
         if (fillColor) {
             ctx.save();
             drawSmoothPath(ctx, points, model.padding.top, baselineY);
@@ -304,6 +312,7 @@
         ctx.lineJoin = "round";
         ctx.lineCap = "round";
         ctx.stroke();
+        ctx.restore();
         ctx.restore();
     }
 
@@ -368,10 +377,12 @@
         chartTooltipNode.style.top = top + "px";
     }
 
-    function drawTrendChart() {
+    function drawTrendChart(revealProgress) {
         if (!canvasNode || !chartWrapNode) {
             return;
         }
+
+        var progress = typeof revealProgress === "number" ? revealProgress : state.animationProgress;
 
         var rows = getVisibleTrendRows();
         var ctx = canvasNode.getContext("2d");
@@ -438,11 +449,11 @@
         var failurePoints = buildPoints(model, "failure");
         var pendingPoints = buildPoints(model, "pending");
 
-        drawSeries(ctx, model, successPoints, "#25b466", "rgba(37, 180, 102, 0.12)");
-        drawSeries(ctx, model, failurePoints, "#ef4a4a", "rgba(239, 74, 74, 0.08)");
-        drawSeries(ctx, model, pendingPoints, "#f39a14", "");
+        drawSeries(ctx, model, successPoints, "#25b466", "rgba(37, 180, 102, 0.12)", progress);
+        drawSeries(ctx, model, failurePoints, "#ef4a4a", "rgba(239, 74, 74, 0.08)", progress);
+        drawSeries(ctx, model, pendingPoints, "#f39a14", "", progress);
 
-        if (state.hoverIndex >= 0 && state.hoverIndex < model.count) {
+        if (progress >= 1 && state.hoverIndex >= 0 && state.hoverIndex < model.count) {
             var selectedX = chartXForIndex(model, state.hoverIndex);
             ctx.save();
             ctx.strokeStyle = "rgba(47, 97, 167, 0.45)";
@@ -489,9 +500,48 @@
             ctx.fillText(label, textX, model.height - 10);
         });
 
-        if (state.hoverIndex >= 0 && state.hoverIndex < model.count) {
+        if (progress >= 1 && state.hoverIndex >= 0 && state.hoverIndex < model.count) {
             showTrendTooltip(state.hoverIndex);
         }
+    }
+
+    function startTrendAnimation() {
+        if (state.animationFrame !== null) {
+            window.cancelAnimationFrame(state.animationFrame);
+            state.animationFrame = null;
+        }
+
+        state.hoverIndex = -1;
+        hideTrendTooltip();
+        if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+            state.animationProgress = 1;
+            drawTrendChart(1);
+            return;
+        }
+
+        var duration = 1100;
+        var startedAt = null;
+        state.animationProgress = 0;
+        drawTrendChart(0);
+
+        function animate(timestamp) {
+            if (startedAt === null) {
+                startedAt = timestamp;
+            }
+            var elapsed = timestamp - startedAt;
+            var linearProgress = clamp(elapsed / duration, 0, 1);
+            state.animationProgress = 1 - Math.pow(1 - linearProgress, 3);
+            drawTrendChart(state.animationProgress);
+
+            if (linearProgress < 1) {
+                state.animationFrame = window.requestAnimationFrame(animate);
+                return;
+            }
+            state.animationProgress = 1;
+            state.animationFrame = null;
+        }
+
+        state.animationFrame = window.requestAnimationFrame(animate);
     }
 
     function updateHoverFromEvent(event) {
@@ -575,7 +625,7 @@
         state.hoverIndex = -1;
         updateRangeButtons();
         hideTrendTooltip();
-        drawTrendChart();
+        startTrendAnimation();
     }
 
     function updateRangeButtons() {
@@ -737,7 +787,7 @@
     bindAlertEvents();
     updateRangeButtons();
     hideTrendTooltip();
-    drawTrendChart();
+    startTrendAnimation();
     loadAlerts();
 
     window.addEventListener("resize", debounce(function () {
