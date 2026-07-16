@@ -95,7 +95,9 @@
                                     <span class="qualification-chip-v2 qualification-chip-v2-count">{{ cell.value|default_if_none:0 }}</span>
                                 {% elif cell.accessor == "supplier_name" %}
                                     <span class="{% if cell.value %}qualification-supplier-v2{% else %}table-muted{% endif %}">{{ cell.value|default:"未填写" }}</span>
-                                {% elif cell.accessor == "expire_date" or cell.accessor == "last_update_time" %}
+                                {% elif cell.accessor == "expire_date" %}
+                                    <span class="qualification-date-v2{% if cell.is_expired %} is-expired{% endif %}"{% if cell.is_expired %} title="已过期"{% endif %}>{{ cell.value|default:"-" }}</span>
+                                {% elif cell.accessor == "last_update_time" %}
                                     <span class="qualification-date-v2">{{ cell.value|default:"-" }}</span>
                                 {% else %}
                                     {{ cell.value|default:"-" }}

@@ -800,6 +800,15 @@ class QualificationManagementListView(SearchableListView):
     def _base_queryset(self):
         return super().get_queryset().annotate(purchase_detail_count=Count("purchase_details"))
 
+    def get_rows(self, object_list):
+        rows = super().get_rows(object_list)
+        today = timezone.localdate()
+        for row in rows:
+            for cell in row["cells"]:
+                if cell["accessor"] == "expire_date":
+                    cell["is_expired"] = bool(cell["value"] and cell["value"] < today)
+        return rows
+
     def get_queryset(self):
         queryset = self._base_queryset()
         status_filter = self.request.GET.get("status", "").strip()
@@ -849,16 +858,16 @@ class QualificationManagementListView(SearchableListView):
                 "label": "30天内到期",
                 "accent_class": "is-warning",
                 "icon": "warning",
-                "filter_url": self.build_list_url(expiry_scope="soon"),
-                "is_active": active_expiry_scope == "soon",
+                "filter_url": self.build_list_url(status="", expiry_scope="soon"),
+                "is_active": not active_status_filter and active_expiry_scope == "soon",
             },
             {
                 "value": expired_count,
                 "label": "已过期",
-                "accent_class": "is-info",
+                "accent_class": "is-danger",
                 "icon": "warning",
-                "filter_url": self.build_list_url(expiry_scope="expired"),
-                "is_active": active_expiry_scope == "expired",
+                "filter_url": self.build_list_url(status="", expiry_scope="expired"),
+                "is_active": not active_status_filter and active_expiry_scope == "expired",
             },
         ]
 

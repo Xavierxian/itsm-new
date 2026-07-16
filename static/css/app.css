@@ -8103,6 +8103,11 @@ body {
     font-variant-numeric: tabular-nums;
 }
 
+.qualification-date-v2.is-expired {
+    color: #c52233;
+    font-weight: 700;
+}
+
 .qualification-supplier-v2 {
     color: #355474;
 }
