@@ -3,7 +3,12 @@ from django.forms import inlineformset_factory
 from django.utils import timezone
 
 from assets.models import Namespace, PhysicalHost, PurchaseDetail, QualificationManagement, VirtualMachine
-from core.secret_store import MASKED_SECRET_PLACEHOLDER, has_instance_secret, set_instance_secret
+from core.secret_store import (
+    MASKED_SECRET_PLACEHOLDER,
+    get_instance_secret,
+    has_instance_secret,
+    set_instance_secret,
+)
 
 KEEP_SECRET_SENTINEL = "__KEEP_SECRET__"
 
@@ -40,7 +45,9 @@ class SecretFieldFormMixin:
 
 
 class VirtualMachineForm(SecretFieldFormMixin, forms.ModelForm):
-    secret_field_names = ("boot_password",)
+    # Virtual machine passwords are stored in the legacy assets table as plaintext.
+    # The request is still protected by HTTPS/session/CSRF controls in production.
+    secret_field_names = ()
     OS_CHOICES = (
         ("CentOS", "CentOS"),
         ("Windows", "Windows"),
@@ -132,14 +139,25 @@ class VirtualMachineForm(SecretFieldFormMixin, forms.ModelForm):
         return value
 
     def clean_boot_password(self):
-        return self._clean_secret_value("boot_password")
+        value = self.cleaned_data.get("boot_password")
+        if value not in (None, ""):
+            return value
+        if not getattr(self.instance, "pk", None):
+            return ""
+
+        current_value = (self.instance.boot_password or "").strip()
+        if current_value == MASKED_SECRET_PLACEHOLDER and has_instance_secret(self.instance, "boot_password"):
+            return get_instance_secret(self.instance, "boot_password")
+        if current_value == MASKED_SECRET_PLACEHOLDER:
+            return ""
+        return current_value
 
     def save(self, commit=True):
         instance = super().save(commit=False)
-        self._persist_secret_fields(instance)
         if commit:
             instance.save()
-            self._save_secret_fields(instance)
+            # Remove any legacy encrypted copy after the plaintext table value is saved.
+            set_instance_secret(instance, "boot_password", "")
         return instance
 
 
