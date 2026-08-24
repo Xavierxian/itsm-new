@@ -1,8 +1,37 @@
 from datetime import datetime, timedelta
+from unittest.mock import patch
 
 from django.test import SimpleTestCase
 
 from assets.domain_scanner import CN_TZ, ScanResult, build_csv, build_risk, build_summary, scan_result_from_dict
+from assets.forms import KEEP_SECRET_SENTINEL, VirtualMachineForm
+from assets.models import VirtualMachine
+from core.secret_store import MASKED_SECRET_PLACEHOLDER
+
+
+class VirtualMachineSecretFormTests(SimpleTestCase):
+    def test_new_password_is_replaced_by_mask_and_saved_to_secret_store(self):
+        form = VirtualMachineForm(data={"boot_password": "new-secret"}, instance=VirtualMachine())
+
+        self.assertTrue(form.is_valid(), form.errors)
+        instance = form.save(commit=False)
+
+        self.assertEqual(instance.boot_password, MASKED_SECRET_PLACEHOLDER)
+        with patch("assets.forms.set_instance_secret") as save_secret:
+            form._save_secret_fields(instance)
+        save_secret.assert_called_once_with(instance, "boot_password", "new-secret")
+
+    def test_edit_without_password_keeps_existing_encrypted_secret(self):
+        instance = VirtualMachine(id=7, boot_password=MASKED_SECRET_PLACEHOLDER)
+
+        with patch("assets.forms.has_instance_secret", return_value=True):
+            form = VirtualMachineForm(data={"boot_password": ""}, instance=instance)
+
+            self.assertTrue(form.is_valid(), form.errors)
+            updated = form.save(commit=False)
+
+        self.assertEqual(form.cleaned_data["boot_password"], KEEP_SECRET_SENTINEL)
+        self.assertEqual(updated.boot_password, MASKED_SECRET_PLACEHOLDER)
 
 
 class DomainScanRiskTests(SimpleTestCase):

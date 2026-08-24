@@ -1,7 +1,7 @@
 ﻿from django.db import models
 from django.utils import timezone
 
-from core.secret_store import get_instance_secret
+from core.secret_store import MASKED_SECRET_PLACEHOLDER, get_instance_secret
 
 
 class AssetEnvironmentChoices(models.TextChoices):
@@ -106,7 +106,13 @@ class VirtualMachine(models.Model):
 
     @property
     def boot_password_plaintext(self):
-        return get_instance_secret(self, "boot_password")
+        secret = get_instance_secret(self, "boot_password")
+        if secret:
+            return secret
+        legacy_value = (self.boot_password or "").strip()
+        if legacy_value and legacy_value != MASKED_SECRET_PLACEHOLDER:
+            return legacy_value
+        return ""
 
 
 class PhysicalHost(models.Model):

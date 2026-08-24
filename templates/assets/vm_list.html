@@ -119,11 +119,11 @@
                     <section class="vm-info-card vm-info-card-xs">
                         <span>开机密码</span>
                         <div class="vm-copy-wrap">
-                            {% if obj.boot_password %}
+                            {% if obj.boot_password_plaintext %}
                                 <button
                                     class="secondary-button vm-copy-btn"
                                     type="button"
-                                    data-copy-text="{{ obj.boot_password }}"
+                                    data-copy-text="{{ obj.boot_password_plaintext }}"
                                     data-copy-label-default="复制密码"
                                     data-copy-label-success="已复制"
                                 >
