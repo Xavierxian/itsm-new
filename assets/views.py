@@ -126,13 +126,13 @@ class VirtualMachineListView(SearchableListView):
             queryset = queryset.filter(os_name__iexact=os_filter)
         return queryset
 
-    def get_context_data(self, **kwargs):
-        context = super().get_context_data(**kwargs)
-        machines = context["object_list"]
+    def _attach_mappings(self, machines, *, interface=None):
         can_view = self.request.user.has_perm("mappings.view_portmapping")
         ips = {(vm.vm_ip or "").strip() for vm in machines}
         ips.discard("")
         records = PortMapping.objects.filter(private_ip__in=ips)
+        if interface:
+            records = records.filter(interface=interface)
         if can_view:
             records = records.values("private_ip", "private_port", "public_ip", "public_port", "protocol", "interface")
         else:
@@ -145,6 +145,20 @@ class VirtualMachineListView(SearchableListView):
             vm.has_external_mapping = bool(matches)
             vm.external_mappings = matches if can_view else []
 
+    def get(self, request, *args, **kwargs):
+        if request.GET.get("export") != "xlsx":
+            return super().get(request, *args, **kwargs)
+        from assets.vm_export import EXPORT_INTERFACE, VM_FIELDS, export_workbook
+
+        request._audit_action = "export"
+        machines = list(self.get_queryset().only(*VM_FIELDS))
+        self._attach_mappings(machines, interface=EXPORT_INTERFACE)
+        request._audit_target = {"asset_count": len(machines), "interface": EXPORT_INTERFACE}
+        return export_workbook(machines, request.user.has_perm("mappings.view_portmapping"))
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        self._attach_mappings(context["object_list"])
         base_queryset = self._base_queryset()
         total_count = base_queryset.count()
         mapped_only = self.request.GET.get("mapped") == "1"

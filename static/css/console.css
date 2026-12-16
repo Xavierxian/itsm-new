@@ -352,3 +352,10 @@ body .sidebar-nav-v2 {gap:3px;padding:0 0 6px;scrollbar-width:thin;scrollbar-col
 @media(max-width:540px) {
     .app-header-v2 .screen-toggle {display:none}
 }
+@media(max-width:760px) {
+    .login-body-v5 .login-field-v5 input {font-size:16px;min-height:44px}
+    .login-body-v5 .login-scene-v5 {min-height:100dvh;padding:20px 14px}
+    .ops-finder {margin-top:max(12px,env(safe-area-inset-top));max-height:85dvh}
+    .ops-finder nav {max-height:calc(85dvh - 80px)}
+    .ops-finder nav a {min-height:42px}
+}

@@ -107,3 +107,37 @@
         }
     });
 })();
+// Keep field names aligned with the actual columns, including refreshed data.
+(() => {
+    const mobile = matchMedia("(max-width: 760px)");
+    const observer = new MutationObserver(changes => {
+        for (const change of changes) {
+            for (const row of change.addedNodes) {
+                if (row.nodeName === "TR" && row.isConnected) labelRow(row);
+            }
+        }
+    });
+    function labelRow(row) {
+        const headers = row.closest("table").tHead.rows[0].cells;
+        for (const cell of row.cells) {
+            const header = headers[cell.cellIndex];
+            if (header && cell.colSpan === 1) {
+                cell.dataset.phoneLabel = header.textContent.replace(/[↑↓↕▲▼]/g, "").trim();
+            }
+        }
+    }
+    function prepare() {
+        observer.disconnect();
+        if (!mobile.matches) return;
+        for (const table of document.querySelectorAll("main :is(.data-table-v4list,.report-grid,.inv-data-table,.data-table-v3,.grant-scroll table)")) {
+            if (!table.tHead?.rows.length) continue;
+            for (const body of table.tBodies) {
+                for (const row of body.rows) labelRow(row);
+                observer.observe(body, {childList:true});
+            }
+            table.classList.add("phone-records");
+        }
+    }
+    mobile.addEventListener("change", prepare);
+    prepare();
+})();

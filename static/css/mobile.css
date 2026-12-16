@@ -1,0 +1,161 @@
+/* Phone layout, loaded only through the narrow viewport media query in base.html. */
+.app-body-v2 {--edge:10px;--gutter:10px;--control:40px;--panel-padding:13px;--body-size:14px;--number:20px}
+body .app-header-v2 {gap:6px}
+body .app-header-v2 h1 {font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.app-header-v2 :is(.ops-search,.theme-toggle,.sidebar-toggle-v2) {min-width:36px;min-height:36px}
+.app-main-v2 {padding-bottom:calc(14px + env(safe-area-inset-bottom))}
+.app-main-v2 .summary-strip-v4 {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;overflow:visible}
+.app-main-v2 .summary-strip-v4:has(>:nth-child(4):last-child),
+.app-main-v2 .summary-strip-v4:has(>:nth-child(2):last-child) {grid-template-columns:repeat(2,minmax(0,1fr))}
+.app-main-v2 .summary-strip-v4 .summary-tile-v4 {min-width:0;min-height:60px;padding:8px 9px;gap:6px}
+.app-main-v2 .summary-strip-v4 .summary-icon-v4 {display:none}
+.app-main-v2 .summary-strip-v4 .summary-copy-v4 {display:grid;gap:2px;width:100%}
+.app-main-v2 .summary-strip-v4 .summary-copy-v4 span {font-size:12px;white-space:normal;overflow-wrap:anywhere}
+.app-main-v2 .summary-strip-v4 .summary-tile-v4:has(.summary-platform-v4) {min-width:0;grid-column:1/-1}
+.app-main-v2 .summary-strip-v4:has(>:nth-child(5):last-child) {grid-template-columns:repeat(6,minmax(0,1fr))}
+.summary-strip-v4:has(>:nth-child(5):last-child) .summary-tile-v4 {grid-column:span 2}
+.summary-strip-v4:has(>:nth-child(5):last-child) .summary-tile-v4:nth-child(n+4) {grid-column:span 3}
+body .app-main-v2 .list-panel-head-v4 {display:flex;flex-direction:column;align-items:stretch;gap:12px;margin-bottom:0}
+body .app-main-v2 .list-panel-head-v4 .list-toolbar-v4 {display:flex;flex-flow:row wrap;width:100%;max-width:none;justify-content:stretch}
+body .app-main-v2 .list-panel-head-v4 .list-search-v4 {display:flex;flex:1 1 100%;width:100%;flex-wrap:nowrap;min-width:0;max-width:none}
+body .app-main-v2 .list-panel-head-v4 .list-search-v4 input[type=search] {width:0;flex:1;max-width:none;min-width:0}
+body .app-main-v2 .list-panel-head-v4:has(.primary-button) {position:relative}
+body .app-main-v2 .list-panel-head-v4:has(.primary-button)>div:first-child {padding-right:90px;min-height:40px;display:grid;align-content:center}
+body .app-main-v2 .list-panel-head-v4 .list-toolbar-v4>.primary-button {position:absolute;top:0;right:0}
+body .app-main-v2 .list-toolbar-v4 [data-port-sync] {margin:0 0 0 auto}
+.app-main-v2 .list-panel-head-v4 .list-panel-sub-v4 {margin:3px 0 0}
+.app-main-v2 .list-pagination-v4 :is(.pagination-summary-v4,.pagination-actions-v4) {display:flex;flex-direction:row;flex-wrap:nowrap;width:100%;justify-content:space-between;gap:6px}
+.app-main-v2 .list-pagination-v4 .pagination-size-v4 {width:auto}
+body .app-main-v2 .list-pagination-v4 :is(.secondary-button,select) {min-height:38px;padding-inline:8px;font-size:13px}
+.app-main-v2 .pagination-actions-v4 .secondary-button {flex:1}
+.app-main-v2 .module-card-grid {margin-top:12px;grid-template-columns:minmax(0,1fr)}
+.app-main-v2 .module-data-card {border-radius:8px;padding:14px}
+.app-main-v2 .module-data-item strong {overflow-wrap:anywhere}
+.app-main-v2 .edit-workspace :is(input,select,textarea) {scroll-margin-block:80px 100px}
+.app-main-v2 .edit-workspace input[type=checkbox] {min-width:18px;min-height:18px}
+body .app-main-v2 .confirm-modal-card {max-width:calc(100vw - 24px);max-height:calc(100dvh - 32px);overflow:auto}
+.app-main-v2 .stats-grid.log-overview {grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.app-main-v2 .log-overview .metric-card {padding:10px;min-height:0;gap:6px;border-radius:9px}
+.log-overview .metric-pulse {display:none}
+.app-main-v2 .log-overview .action-grid {gap:0}
+.app-main-v2 .log-overview .action-card {display:grid;grid-template-columns:auto 1fr;gap:3px 10px;padding:12px 0;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;box-shadow:none;min-height:0}
+.app-main-v2 .log-overview .action-badge {grid-row:span 2;align-self:start}
+.app-main-v2 .log-overview .action-card p {margin:0;line-height:1.5}
+
+/* Preserve the original controls, sort buttons and row handlers. */
+.app-main-v2 :is(.table-shell,.report-scroll):has(>.phone-records) {min-width:0;width:100%;max-width:100%;scrollbar-gutter:auto}
+.app-main-v2 .list-panel-v4>.table-shell:has(.phone-records) {overflow:visible;max-height:none;height:auto}
+html body .app-main-v2 table.phone-records,
+html body .app-main-v2 table.phone-records tbody {display:block;min-width:0;width:100%;max-width:100%;height:auto}
+.phone-records colgroup {display:none}
+.phone-records thead:has(button,a) {display:block;position:sticky;top:0;z-index:2;background:var(--surface)}
+.phone-records thead:has(button,a) tr {display:flex;flex-wrap:wrap;gap:4px;padding-block:6px}
+html body .app-main-v2 .phone-records thead tr th {position:static;width:auto;min-width:0;max-width:none;padding:0;border:0;box-shadow:none;background:transparent}
+.phone-records thead:has(button,a) th:not(:has(button,a)) {display:none}
+html body .app-main-v2 .phone-records thead :is(button,a) {display:flex;align-items:center;justify-content:center;padding:5px 8px;min-height:34px;border-radius:5px;background:var(--surface-soft);font-size:12px}
+html body .app-main-v2 table.phone-records tbody tr:not([hidden]) {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px 12px;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:14px 2px;height:auto;box-shadow:none}
+html body .app-main-v2 table.phone-records tbody tr>:is(td,th) {
+    display:block;position:static;min-width:0;max-width:none;width:auto;height:auto;padding:0;white-space:normal;overflow-wrap:anywhere;
+    text-align:left;border:0;border-radius:0;box-shadow:none;background:transparent;font-size:13px;line-height:1.5;word-break:normal;
+}
+.phone-records tbody [data-phone-label]::before {content:attr(data-phone-label);display:block;margin-bottom:2px;color:var(--muted);font-size:12px;font-weight:400}
+.phone-records tbody :is([colspan],:first-child:is(td,th),.cell-v4-email,.cell-v4-purpose,.cell-v4-description,.cell-v4-AutoAuthHandleResultDesc) {grid-column:1/-1}
+html body .app-main-v2 .phone-records tbody tr>td:first-child {font-weight:600;font-size:14px}
+.phone-records tbody tr:has(.table-action-v4)>td:first-child {grid-row:1;padding-right:82px!important}
+html body .app-main-v2 .phone-records tbody tr>.table-action-v4 {grid-row:1;grid-column:2;justify-self:end;align-self:center}
+table.phone-records tbody .table-action-v4::before,table.report-grid.phone-records tbody td:last-child::before {display:none}
+.app-main-v2 .phone-records .table-action-v4 a {display:inline-flex;min-height:36px;align-items:center;padding:0 5px;background:none;border:0;color:var(--brand)}
+.app-main-v2 .phone-records :is(code,strong,small) {white-space:normal;overflow-wrap:anywhere;max-width:100%}
+.app-main-v2 .asset-table .asset-dates {grid-column:1/-1}
+.app-main-v2 .asset-table .asset-dates small {display:inline;margin-left:6px}
+.app-main-v2 .asset-table .asset-dates small::before {content:"至 ";margin-right:4px}
+.app-main-v2 .asset-table .asset-action a,.app-main-v2 .asset-copy {min-height:32px}
+.app-main-v2 .asset-table .asset-purpose {border-top:1px dashed var(--line);padding-top:8px}
+.app-main-v2 .asset-table .asset-purpose small {white-space:normal;overflow-wrap:anywhere}
+.app-main-v2 .authsplit-stack {gap:14px;margin-top:12px}
+.app-main-v2 .authsplit-block .table-shell {max-height:60dvh}
+.app-main-v2 .authsplit-stack .auth-table-license.phone-records td:nth-child(4) {grid-column:1/-1;max-height:120px;overflow:auto}
+.app-main-v2 .auth-table-license.phone-records td:nth-child(-n+5) {grid-column:1/-1}
+.app-main-v2 .report-grid.phone-records td:last-child button {padding:6px 12px;background:var(--primary-soft);border-radius:5px}
+body .app-main-v2 .dns-report .report-tools select {width:100%}
+body .app-main-v2 .dns-report .report-tools input[type=search] {max-width:none;flex:1 1 105px}
+.app-main-v2 .dns-report .report-actions {width:100%}
+.app-main-v2 .dns-report .report-actions form {flex:1}
+.app-main-v2 .dns-report .report-actions button {width:100%}
+.app-main-v2 .dns-report {min-height:0;flex:auto}
+html body .app-main-v2 table:is(.k8smon-table-v2,.hostmon-table-v2).phone-records tbody tr:not([hidden]) {grid-template-columns:repeat(3,minmax(0,1fr));padding-inline:8px;gap:8px}
+.app-main-v2 .k8smon-table-v2.phone-records td:last-child {grid-column:span 2}
+.app-main-v2 .k8smon-table-v2.phone-records tr.is-selected {background:var(--primary-soft)}
+.app-main-v2 .hostmon-table-v2.phone-records tr>:is(td,th) span {min-width:0;max-width:100%;white-space:normal}
+html body .app-main-v2 .user-grants table.phone-records tbody tr:not([hidden]) {grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:10px}
+.user-grants .phone-records tbody th {grid-column:1/-1}
+.user-grants .phone-records tbody :is(td:first-child,th)::before {display:none}
+.user-grants .phone-records td label {align-items:flex-start;flex-direction:column;min-height:38px}
+.user-grants .phone-records td small:empty {display:none}
+#service-console .inventory-shell:not(.batch-mode) .workspace {grid-template-rows:440px minmax(650px,1fr)}
+#service-console .inventory-shell:not(.batch-mode) {height:auto;min-height:0}
+#service-console .phone-records tbody tr {padding-inline:12px!important}
+#service-console .inv-asset-table.phone-records tbody tr:not([hidden]) {grid-template-columns:1fr 1fr 1fr;gap:4px}
+#service-console .inv-asset-table.phone-records td::before {display:none}
+#service-console .inv-asset-table.phone-records .ip-cell {display:flex;flex-direction:row;flex-wrap:wrap;gap:4px 10px;align-items:center}
+#service-console .inv-asset-table.phone-records tr.selected {background:var(--accent-soft)}
+#service-console .phone-records .badge {white-space:normal;overflow-wrap:anywhere}
+/* Keep sorting, forms and dynamically loaded inventory usable with touch. */
+body .app-main-v2 .edit-workspace :is(.editor-form,.password-form-v2) :is(input:not([type=checkbox],[type=radio],[type=hidden]),select:not([multiple]),textarea) {min-height:42px;font-size:16px}
+body .app-main-v2 .edit-workspace .editor-actions :is(button,a) {min-height:40px}
+body .app-main-v2 .edit-workspace .editor-actions {padding-bottom:calc(10px + env(safe-area-inset-bottom))}
+body .app-main-v2 .k8smon-table-v2.phone-records .is-selected td {background:transparent;box-shadow:none}
+body .app-main-v2 .k8smon-table-v2.phone-records .is-selected {box-shadow:inset 3px 0 var(--brand)}
+body .app-main-v2 .phone-records thead:not(:has(button,a)) {clip-path:inset(50%);position:absolute;display:block;inset:0 auto auto 0;width:1px;height:1px;overflow:hidden}
+body #service-console .service-tools,body #service-console .batch-tools {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:center}
+body #service-console :is(.service-tools,.batch-tools) .search-field {grid-column:1/-1;width:100%;min-width:0;height:38px;margin:0}
+body #service-console .service-tools {grid-template-columns:minmax(0,1fr) auto}
+body #service-console :is(.service-tools,.batch-tools) select {height:38px;min-width:0;width:100%}
+body #service-console .detail-content {scroll-margin-top:64px}
+body #service-console .batch-workspace {min-height:760px}
+body #service-console .inventory-shell.batch-mode {min-height:830px}
+body .app-main-v2 #service-console {height:auto;min-height:0}
+body .app-main-v2 .list-panel-v4-portmap .list-panel-head-v4 .list-search-v4 {flex:1 1 0;min-width:0}
+body .app-main-v2 .list-panel-v4-portmap .list-toolbar-v4 button {padding-inline:9px}
+body .app-main-v2 .list-panel-v4-portmap .phone-records tr td:nth-child(2) {grid-column:1/-1}
+body .app-main-v2 .list-panel-v4-portmap .phone-records tr td:nth-child(7) {grid-column:1/-1}
+body .app-main-v2 .list-panel-v4-portmap .phone-records tr td:is(:nth-child(2),:nth-child(7))::before {display:inline;margin-right:8px}
+body .app-main-v2 .report-grid.phone-records tr td:nth-child(2) {grid-column:1/-1}
+body .app-main-v2 .report-grid.phone-records tr td:nth-child(2)::before {display:inline;margin-right:8px}
+body .app-main-v2 .report-grid.phone-records tr td:last-child {align-self:end;text-align:right}
+body .app-main-v2 .report-grid.phone-records tr td:first-child :is(strong,small) {white-space:normal;overflow-wrap:anywhere}
+@media(max-width:359px) {
+    .app-body-v2 {--edge:8px;--panel-padding:10px}
+    body .app-main-v2 .list-panel-v4-portmap .list-panel-head-v4 .list-search-v4 {flex-basis:100%}
+    body .app-main-v2 .list-panel-v4-portmap .list-toolbar-v4 [data-port-sync] button {width:100%}
+    body .app-main-v2 .list-panel-v4-portmap .list-toolbar-v4 [data-port-sync] {width:100%}
+    .app-main-v2 .summary-strip-v4 .summary-tile-v4 {padding-inline:6px}
+}
+body .app-main-v2 .dns-report,body .app-main-v2 .dns-report .report-panel,body .app-main-v2 .dns-report .report-scroll {display:block;flex:none;height:auto}
+body .app-main-v2 .dns-report .report-scroll {overflow:visible}
+body .app-main-v2 #service-console table.inv-data-table.phone-records {min-width:0;width:100%}
+body .app-main-v2 #service-console .inv-data-table.phone-records tbody tr td {padding:0;height:auto;border:0;text-align:left}
+body .app-main-v2 #service-console .inv-asset-table.phone-records tbody tr {padding-block:10px}
+body .app-main-v2 #service-console .metric {margin:0;padding-inline:4px}
+body .app-main-v2 #service-console .failure-dialog :is(.failure-header,.failure-list,footer) {padding:12px}
+body .app-main-v2 #service-console .failure-host {gap:6px}
+body .app-main-v2 #service-console .failure-card {padding:10px}
+body .app-main-v2 .log-page-v2 .log-filter-main-v2 :is(input,button,select),body .app-main-v2 .log-page-v2 .log-return {min-height:38px}
+body .app-main-v2 .log-page-v2 .log-list-heading {gap:6px}
+body .app-main-v2 input[type=search]:focus {font-size:16px}
+body .app-main-v2 .monitor-settings button,body .app-main-v2 .monitor-filter button {min-height:38px}
+body .app-main-v2 .log-page-v2 .log-detail-item-v2 strong {overflow-wrap:anywhere}
+@media(max-width:359px) {
+    body .app-main-v2 .dns-report .report-state {gap:6px}
+    body .app-main-v2 .dns-report .report-state progress {width:36px}
+    body .app-main-v2 #service-console .metrics {grid-template-columns:repeat(2,minmax(0,1fr))}
+    body .app-main-v2 #service-console .metric>div {display:flex;align-items:center;gap:6px}
+    body .app-main-v2 #service-console .metric {min-height:38px}
+}
+[data-theme=dark] .app-main-v2 table.phone-records tbody tr:not(.is-selected):not(.selected) {background:var(--surface)}
+body .app-main-v2 .phone-records:is(.k8smon-table-v2,.hostmon-table-v2) tbody tr.is-selected {background:var(--primary-soft)}
+body .app-main-v2 .phone-records:is(.k8smon-table-v2,.hostmon-table-v2) tbody tr.is-selected td {background:transparent}
+@media (min-width:541px) {
+    .app-main-v2 .asset-table tbody .asset-dates {grid-column:auto}
+    .app-main-v2 .asset-table .asset-dates small {display:block;margin-left:0}
+}

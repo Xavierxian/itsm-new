@@ -220,6 +220,9 @@ function selectAsset(assetId) {
   elements.autoStartOnly.checked = false;
   renderAssets();
   renderDetail();
+  if (window.matchMedia("(max-width: 760px)").matches) {
+    elements.detailContent.scrollIntoView({block: "start"});
+  }
 }
 
 function clearSelection() {

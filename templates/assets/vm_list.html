@@ -80,6 +80,8 @@
                 <label class="sr-only" for="vm-list-search">搜索</label>
                 <input id="vm-list-search" type="search" name="q" placeholder="按IP、系统、申请人、用途搜索" value="{{ query }}" data-auto-reset-input>
                 <button class="secondary-button" type="submit">筛选</button>
+                <button class="secondary-button" type="submit" name="export" value="xlsx"
+                        title="导出全部筛选结果，映射仅限 GigabitEthernet0/2">导出 Excel</button>
             </form>
             {% if create_url %}
                 <a class="primary-button" href="{{ create_url }}">新增记录</a>
