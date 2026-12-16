@@ -32,7 +32,9 @@
         <div class="authsplit-stack">
         <section class="authsplit-block authsplit-block-customer">
             <div class="authsplit-head">
-                <h4>客户信息 (cljc_customer)</h4>
+                <h4>客户信息</h4>
+                <span>{{ customer_rows|length }} 条</span>
+                <code>cljc_customer</code>
             </div>
             <div class="table-shell table-shell-v4 auth-table-wrap-customer">
                 <table class="data-table data-table-v4list auth-table-customer">
@@ -68,7 +70,9 @@
 
         <section class="authsplit-block authsplit-block-license">
             <div class="authsplit-head">
-                <h4>授权信息 (cljc_license)</h4>
+                <h4>授权信息</h4>
+                <span>{{ license_rows|length }} 条</span>
+                <code>cljc_license</code>
             </div>
             <div class="table-shell table-shell-v4 auth-table-wrap-license">
                 <table class="data-table data-table-v4list auth-table-license">
@@ -118,7 +122,9 @@
 
         <section class="authsplit-block authsplit-block-licensedetail">
             <div class="authsplit-head">
-                <h4>授权详情 (cljc_licensedetail)</h4>
+                <h4>授权详情</h4>
+                <span>{{ licensedetail_rows|length }} 条</span>
+                <code>cljc_licensedetail</code>
             </div>
             <div class="table-shell table-shell-v4 auth-table-wrap-licensedetail">
                 <table class="data-table data-table-v4list auth-table-licensedetail">

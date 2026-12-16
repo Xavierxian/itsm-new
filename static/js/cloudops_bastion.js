@@ -19,8 +19,11 @@
     var credentialPasswordUrl = page.getAttribute("data-credential-password-url") || "";
 
     var refreshBtn = document.getElementById("bastion-refresh-btn");
-    var refreshTableBtn = document.getElementById("bastion-refresh-table-btn");
-    var loadHostsBtn = document.getElementById("bastion-load-hosts-btn");
+    var statusFilter = document.getElementById("jump-status");
+    var sizeSelect = document.getElementById("jump-size");
+    var previous = document.getElementById("jump-prev");
+    var next = document.getElementById("jump-next");
+    var pageNumber = 1;
     var pingBtn = document.getElementById("bastion-ping-btn");
     var searchInput = document.getElementById("bastion-search");
     var cloudIdInput = document.getElementById("bastion-cloud-id");
@@ -125,12 +128,6 @@
             document.body.classList.add("modal-open");
         } else {
             document.body.classList.remove("modal-open");
-        }
-    }
-
-    function focusHostsList() {
-        if (hostsListSection && typeof hostsListSection.scrollIntoView === "function") {
-            hostsListSection.scrollIntoView({ behavior: "smooth", block: "start" });
         }
     }
 
@@ -272,6 +269,7 @@
         }
         var keyword = normalizeText(searchInput && searchInput.value);
         var rows = state.hosts.filter(function (host) {
+            if (statusFilter.value && hostStatusLabel(host) !== statusFilter.value) return false;
             if (!keyword) {
                 return true;
             }
@@ -288,12 +286,21 @@
             return aggregate.indexOf(keyword) >= 0;
         });
 
+        var size = Number(sizeSelect.value);
+        var pages = Math.max(1, Math.ceil(rows.length / size));
+        pageNumber = Math.min(pageNumber, pages);
+        var start = (pageNumber - 1) * size;
+        document.getElementById("jump-count").textContent = rows.length + " 台";
+        document.getElementById("jump-range").textContent = "第 " + pageNumber + " / " + pages + " 页";
+        previous.disabled = pageNumber <= 1;
+        next.disabled = pageNumber >= pages;
+        hostsListSection.scrollTop = 0;
         if (!rows.length) {
             tableBody.innerHTML = '<tr><td colspan="6"><div class="empty-inline empty-inline-v4">没有匹配数据</div></td></tr>';
             return;
         }
 
-        tableBody.innerHTML = rows
+        tableBody.innerHTML = rows.slice(start, start + size)
             .map(function (host) {
                 var hostId = host.hostId || "";
                 var hostName = host.hostName || "";
@@ -312,13 +319,14 @@
                     : escapeHtml(status);
                 return (
                     "<tr>" +
-                    "<td>" + escapeHtml(hostIp || "-") + "</td>" +
-                    "<td>" + escapeHtml(host.operatingSystem || "-") + "</td>" +
+                    '<td class="jump-ip">' + escapeHtml(hostIp || hostName || "-") +
+                    (hostIp && hostName ? "<small>" + escapeHtml(hostName) + "</small>" : "") + "</td>" +
+                    '<td data-label="系统">' + escapeHtml(host.operatingSystem || "-") + "</td>" +
                     "<td>" + escapeHtml(host.description || "-") + "</td>" +
                     "<td>" + statusHtml + "</td>" +
-                    "<td><code>" + escapeHtml(hostId || "-") + "</code></td>" +
+                    '<td data-label="ID"><code>' + escapeHtml(hostId || "-") + "</code></td>" +
                     '<td class="bastion-row-actions-v2">' +
-                    '<button class="secondary-button bastion-mini-btn-v2" type="button" data-action="credentials" data-host-id="' + escapeHtml(hostId) + '">凭据</button>' +
+                    '<button class="jump-credentials" type="button" data-action="credentials" data-host-id="' + escapeHtml(hostId) + '">查看凭据</button>' +
                     "</td>" +
                     "</tr>"
                 );
@@ -373,7 +381,10 @@
             setLoadingState("无法加载：未配置 JumpServer 凭据。");
             return Promise.resolve([]);
         }
-        setLoadingState("正在拉取堡垒机清单...");
+        if (!state.hosts.length) {
+            tableBody.innerHTML = '<tr><td colspan="6"><div class="ops-skeleton" role="status"><span class="sr-only">正在加载主机</span></div></td></tr>';
+        }
+        hostsListSection.setAttribute("aria-busy", "true");
         var url = buildUrl(hostsUrl, {
             cloud_id: getCloudId(),
             refresh: forceRefresh ? "1" : "",
@@ -389,8 +400,11 @@
             })
             .catch(function (error) {
                 setNotice("error", error.message || "主机清单加载失败");
-                setLoadingState("加载失败，请稍后重试。");
+                if (!state.hosts.length) setLoadingState("加载失败，请稍后重试。");
                 return [];
+            })
+            .finally(function () {
+                hostsListSection.removeAttribute("aria-busy");
             });
     }
 
@@ -892,22 +906,29 @@
         });
     }
 
-    if (refreshBtn) {
-        refreshBtn.addEventListener("click", function () {
-            refreshAll(true);
+    var tools = page.querySelectorAll(".jump-tabs button");
+    tools.forEach(function (button) {
+        button.addEventListener("click", function () {
+            var open = button.getAttribute("aria-expanded") !== "true";
+            tools.forEach(function (item) {
+                var selected = open && item === button;
+                item.setAttribute("aria-expanded", String(selected));
+                document.getElementById(item.getAttribute("aria-controls")).hidden = !selected;
+            });
         });
+    });
+    function filterHosts() {
+        pageNumber = 1;
+        if (state.hosts.length) renderRows();
     }
-    if (refreshTableBtn) {
-        refreshTableBtn.addEventListener("click", function () {
-            loadHosts(true);
-        });
-    }
-    if (loadHostsBtn) {
-        loadHostsBtn.addEventListener("click", function () {
-            focusHostsList();
-            loadHosts(true);
-        });
-    }
+    statusFilter.addEventListener("change", filterHosts);
+    sizeSelect.addEventListener("change", filterHosts);
+    previous.addEventListener("click", function () { pageNumber -= 1; renderRows(); });
+    next.addEventListener("click", function () { pageNumber += 1; renderRows(); });
+    refreshBtn.addEventListener("click", function () {
+        refreshBtn.disabled = true;
+        refreshAll(true).finally(function () { refreshBtn.disabled = false; });
+    });
     if (pingBtn) {
         pingBtn.addEventListener("click", function () {
             requestJson(pingUrl)
@@ -920,7 +941,7 @@
         });
     }
     if (searchInput) {
-        searchInput.addEventListener("input", renderRows);
+        searchInput.addEventListener("input", filterHosts);
     }
     if (cloudIdInput) {
         cloudIdInput.addEventListener("change", function () {

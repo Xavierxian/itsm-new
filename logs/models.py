@@ -172,7 +172,7 @@ class SecurityEventLog(models.Model):
     status = models.CharField(
         max_length=20,
         choices=ProcessStatusChoices.choices,
-        default=ProcessStatusChoices.RESOLVED,
+        default=ProcessStatusChoices.OPEN,
         verbose_name="处理状态",
     )
     trace_id = models.CharField(max_length=32, blank=True, verbose_name="追踪ID")

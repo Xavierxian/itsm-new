@@ -84,38 +84,6 @@
         });
     }
 
-    var groups = document.querySelectorAll("[data-nav-group]");
-    Array.prototype.forEach.call(groups, function (group) {
-        var trigger = group.querySelector("[data-nav-trigger]");
-        var body = group.querySelector(".nav-group-body");
-        var hasActive = !!group.querySelector(".nav-link.is-active");
-
-        if (!body) {
-            return;
-        }
-
-        if (hasActive) {
-            group.classList.add("is-open");
-            body.hidden = false;
-        } else {
-            group.classList.remove("is-open");
-            body.hidden = true;
-        }
-
-        if (trigger) {
-            trigger.addEventListener("click", function () {
-                var isOpen = group.classList.contains("is-open");
-                if (isOpen) {
-                    group.classList.remove("is-open");
-                    body.hidden = true;
-                } else {
-                    group.classList.add("is-open");
-                    body.hidden = false;
-                }
-            });
-        }
-    });
-
     var autoResetSearchForms = document.querySelectorAll("[data-auto-reset-search]");
     Array.prototype.forEach.call(autoResetSearchForms, function (form) {
         var input = form.querySelector("[data-auto-reset-input]");
@@ -136,6 +104,22 @@
             previousValue = currentValue;
         });
     });
+
+    const portSync = document.querySelector("[data-port-sync]");
+    if (portSync) {
+        const syncButton = portSync.querySelector("button");
+        portSync.addEventListener("submit", event => {
+            if (syncButton.disabled) return event.preventDefault();
+            syncButton.disabled = true;
+            syncButton.textContent = "同步中…";
+            portSync.setAttribute("aria-busy", "true");
+        });
+        window.addEventListener("pageshow", () => {
+            syncButton.disabled = false;
+            syncButton.textContent = "手动同步";
+            portSync.removeAttribute("aria-busy");
+        });
+    }
 
     var autoSubmitSelects = document.querySelectorAll("[data-auto-submit-select]");
     Array.prototype.forEach.call(autoSubmitSelects, function (select) {
@@ -267,7 +251,18 @@
         });
 
         form.addEventListener("submit", function (event) {
+            if (form.getAttribute("aria-busy") === "true") {
+                event.preventDefault();
+                return;
+            }
             if (form.getAttribute("data-confirm-accepted") === "1") {
+                if (pendingAction === "delete" && form.elements.undo_ticket) {
+                    form.setAttribute("aria-busy", "true");
+                    triggerButtons.forEach(button => {
+                        button.disabled = true;
+                        if (button.dataset.action === "delete") button.textContent = "撤销并核验中…";
+                    });
+                }
                 form.removeAttribute("data-confirm-accepted");
                 return;
             }
@@ -275,7 +270,17 @@
             openModal("submit", submitLabel);
         });
 
+        window.addEventListener("pageshow", function () {
+            if (!form.elements.undo_ticket || form.getAttribute("aria-busy") !== "true") return;
+            form.removeAttribute("aria-busy");
+            setDeleteActionField(false);
+            triggerButtons.forEach(button => {
+                button.disabled = false;
+                button.textContent = button.dataset.label;
+            });
+        });
         confirmBtn.addEventListener("click", function () {
+            if (modal.hidden) return;
             setDeleteActionField(pendingAction === "delete");
             form.setAttribute("data-confirm-accepted", "1");
             closeModal();
@@ -398,9 +403,11 @@
                 option.type = "button";
                 option.className = "auth-detail-suggest-item";
                 option.setAttribute("data-index", String(index));
-                option.innerHTML =
-                    "<strong>" + (item.name || "-") + "</strong>" +
-                    "<span># " + (item.code || "-") + " <em></em> " + (item.org_code || "-") + "</span>";
+                var name = document.createElement("strong");
+                name.textContent = item.name || "-";
+                var meta = document.createElement("span");
+                meta.textContent = "客户编码 " + (item.code ?? "-") + "  ·  组织编码 " + (item.org_code ?? "-");
+                option.append(name, meta);
                 option.addEventListener("mousedown", function (event) {
                     event.preventDefault();
                 });
@@ -409,6 +416,7 @@
                 });
                 panel.appendChild(option);
             });
+            panel.scrollTop = 0;
             panel.hidden = false;
         }
 
@@ -427,6 +435,7 @@
             Array.prototype.forEach.call(items, function (item, itemIndex) {
                 item.classList.toggle("is-active", itemIndex === activeIndex);
             });
+            items[activeIndex].scrollIntoView({block: "nearest"});
         }
 
         function fetchSuggestions(keyword) {
@@ -573,7 +582,7 @@
                         chip.title = "取消选择 " + text;
                         chip.addEventListener("click", function () {
                             option.selected = false;
-                            render(searchInput.value);
+                            select.dispatchEvent(new Event("change"));
                         });
                         selectedBox.appendChild(chip);
                     }
@@ -591,7 +600,7 @@
                     checkbox.checked = option.selected;
                     checkbox.addEventListener("change", function () {
                         option.selected = checkbox.checked;
-                        render(searchInput.value);
+                        select.dispatchEvent(new Event("change"));
                     });
 
                     var label = document.createElement("span");
@@ -1017,5 +1026,90 @@
     bindCopyTextButtons();
     bindAuthorizationDetailSuggest();
     bindEnhancedMultiSelect();
+    const grantSearch = document.querySelector("[data-grant-search]");
+    if (grantSearch) {
+        const panel = grantSearch.closest(".user-grants");
+        const roles = panel.closest("form").querySelector("select[name=roles]");
+        const rows = Array.from(panel.querySelectorAll("[data-grant-row]"));
+        grantSearch.addEventListener("input", function () {
+            const term = grantSearch.value.trim().toLowerCase();
+            rows.forEach(row => { row.hidden = !row.dataset.grantRow.toLowerCase().includes(term); });
+            panel.querySelector("[data-grant-empty]").hidden = rows.some(row => !row.hidden);
+        });
+        grantSearch.addEventListener("keydown", event => {
+            if (event.key === "Enter") event.preventDefault();
+        });
+        roles.addEventListener("change", function () {
+            const selected = new Set(Array.from(roles.selectedOptions, option => option.value));
+            panel.querySelectorAll("[data-roles]").forEach(hint => {
+                const inherited = hint.dataset.roles.split(",").some(id => selected.has(id));
+                hint.textContent = hint.dataset.source || (inherited ? "角色继承" : "");
+            });
+        });
+    }
     bindRenderedPermissionSelect();
+})();
+
+(function bindVmMappings() {
+    let active, timer;
+    function close() {
+        clearTimeout(timer);
+        if (!active) return;
+        active.button.setAttribute("aria-expanded", "false");
+        active.panel.hidePopover();
+        active = null;
+    }
+    function open(button, panel) {
+        clearTimeout(timer);
+        if (active?.button === button) return;
+        close();
+        active = {button, panel};
+        button.setAttribute("aria-expanded", "true");
+        const rect = button.getBoundingClientRect();
+        const below = window.innerHeight - rect.bottom;
+        const above = rect.top;
+        const down = below >= Math.min(320, above);
+        panel.style.maxHeight = Math.min(320, (down ? below : above) - 20) + "px";
+        panel.showPopover();
+        panel.scrollTop = 0;
+        const left = rect.left + (rect.width - panel.offsetWidth) / 2;
+        panel.style.left = Math.max(12, Math.min(left, window.innerWidth - panel.offsetWidth - 12)) + "px";
+        panel.style.top = (down ? rect.bottom + 6 : rect.top - panel.offsetHeight - 6) + "px";
+    }
+    document.querySelectorAll(".vm-map-trigger").forEach(button => {
+        const panel = document.getElementById(button.getAttribute("aria-controls"));
+        if (!panel.showPopover) {
+            button.title = panel.textContent.trim().replace(/ *\n\s*/g, "\n");
+            panel.hidden = true;
+            return;
+        }
+        const show = () => open(button, panel);
+        button.addEventListener("pointerenter", event => {
+            if (event.pointerType !== "touch") show();
+        });
+        button.addEventListener("focus", show);
+        button.addEventListener("click", show);
+        panel.addEventListener("pointerenter", () => clearTimeout(timer));
+        for (const element of [button, panel]) {
+            element.addEventListener("pointerleave", event => {
+                if (event.pointerType !== "touch" && active?.button === button) timer = setTimeout(close, 180);
+            });
+            element.addEventListener("focusout", event => {
+                if (event.relatedTarget !== button && !panel.contains(event.relatedTarget)) close();
+            });
+        }
+    });
+    document.addEventListener("pointerdown", event => {
+        if (active && !active.button.contains(event.target) && !active.panel.contains(event.target)) close();
+    });
+    document.addEventListener("keydown", event => {
+        if (event.key === "Escape" && active) {
+            active.button.focus({preventScroll:true});
+            close();
+        }
+    });
+    document.addEventListener("scroll", event => {
+        if (active && event.target !== active.panel) close();
+    }, true);
+    window.addEventListener("resize", close);
 })();

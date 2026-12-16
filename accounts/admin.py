@@ -1,6 +1,7 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as DjangoUserAdmin
 
+from logs.admin import ReadOnlyLogAdmin
 from accounts.models import Role, SessionRecord, User
 
 
@@ -29,13 +30,17 @@ class UserAdmin(DjangoUserAdmin):
 
 @admin.register(Role)
 class RoleAdmin(admin.ModelAdmin):
+    def get_readonly_fields(self, request, obj=None):
+        return ("permissions",) if obj and obj.auto_all_permissions else ()
+
     list_display = ("name", "data_scope", "updated_at")
     search_fields = ("name", "description")
     filter_horizontal = ("permissions",)
 
 
 @admin.register(SessionRecord)
-class SessionRecordAdmin(admin.ModelAdmin):
+class SessionRecordAdmin(ReadOnlyLogAdmin):
+    exclude = ("session_key",)
     list_display = ("user", "ip_address", "login_at", "logout_at", "status")
     list_filter = ("status",)
     search_fields = ("user__username", "ip_address")

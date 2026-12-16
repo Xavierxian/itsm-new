@@ -1,21 +1,25 @@
 {% extends 'base.html' %}
 
+{% block title %}{{ page_title }} | ITSM 平台{% endblock %}
 {% block page_title %}{{ page_title }}{% endblock %}
 {% block page_description %}{{ page_description }}{% endblock %}
 
 {% block content %}
 <section class="surface-card surface-card-spacious subpage-panel-v2 log-page-v2">
     <div class="log-page-head-v2">
-        <div>
-            <span class="eyebrow-label">{{ category_label }}</span>
+        <div class="log-list-heading">
+            <a class="secondary-button log-return" href="{% url 'logs:dashboard' %}">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
+                返回日志主页
+            </a>
             <h3>{{ page_title }}</h3>
-            <p>共 {{ total_count }} 条记录，按时间倒序展示。</p>
+            <span>共 {{ total_count }} 条</span>
         </div>
         <form class="log-filter-v2" method="get">
             <div class="log-filter-main-v2">
-                <input type="search" name="q" placeholder="{{ search_placeholder }}" value="{{ query }}">
+                <input type="search" name="q" aria-label="{{ search_placeholder }}" placeholder="{{ search_placeholder }}" value="{{ query }}">
                 {% if filter_name %}
-                    <select name="{{ filter_name }}">
+                    <select name="{{ filter_name }}" aria-label="日志级别">
                         <option value="">全部</option>
                         {% for value, label in filter_options %}
                             <option value="{{ value }}" {% if value == current_filter %}selected{% endif %}>{{ label }}</option>
@@ -23,6 +27,7 @@
                     </select>
                 {% endif %}
                 <button class="secondary-button" type="submit">筛选</button>
+                {% if query or current_filter %}<a class="log-reset" href="{{ request.path }}">重置</a>{% endif %}
             </div>
         </form>
     </div>
@@ -32,22 +37,23 @@
             <article class="log-entry-v2 tone-{{ entry.tone }}">
                 <div class="log-entry-top-v2">
                     <div class="log-entry-title-v2">
-                        <span class="log-entry-kicker-v2">{{ entry.category }}</span>
                         <h4>{{ entry.title }}</h4>
+                        <span class="log-meta-v2">{{ entry.meta }}</span>
                     </div>
                     <span class="log-badge-v2 tone-{{ entry.tone }}">{{ entry.badge }}</span>
                 </div>
 
-                <div class="log-meta-v2">{{ entry.meta }}</div>
-                <p class="log-summary-v2">{{ entry.summary }}</p>
+                {% if entry.category != "登录日志" %}<p class="log-summary-v2">{{ entry.summary }}</p>{% endif %}
 
                 {% if entry.details %}
                     <div class="log-detail-grid-v2">
                         {% for row in entry.details %}
+                            {% if row.label != "追踪 ID" %}
                             <div class="log-detail-item-v2">
                                 <span>{{ row.label }}</span>
                                 <strong>{{ row.value }}</strong>
                             </div>
+                            {% endif %}
                         {% endfor %}
                     </div>
                 {% endif %}
@@ -65,9 +71,12 @@
                         </div>
                     </div>
                 {% endif %}
+                {% for row in entry.details %}
+                    {% if row.label == "追踪 ID" %}<footer class="log-trace">{{ row.label }} <code>{{ row.value }}</code></footer>{% endif %}
+                {% endfor %}
             </article>
         {% empty %}
-            <div class="empty-inline">暂无日志记录。</div>
+            <div class="empty-inline">{% if query %}当前分类没有匹配的记录。可尝试简称，多个关键词用空格分隔。{% else %}暂无日志记录。{% endif %}</div>
         {% endfor %}
     </div>
 

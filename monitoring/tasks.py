@@ -97,13 +97,13 @@ def send_daily_partition_alert_email() -> dict[str, object]:
             return payload
         except (MonitoringServiceError, AlertEmailNotifierError) as exc:
             result = ScheduledTaskRecord.ResultChoices.FAILED
-            excerpt = str(exc)[:240]
-            payload["error"] = str(exc)
+            excerpt = type(exc).__name__
+            payload["error"] = type(exc).__name__
             raise
         except Exception as exc:  # pragma: no cover
             result = ScheduledTaskRecord.ResultChoices.FAILED
-            excerpt = f"任务执行异常: {exc}"[:240]
-            payload["error"] = str(exc)
+            excerpt = type(exc).__name__
+            payload["error"] = type(exc).__name__
             raise
         finally:
             duration_ms = max(1, int((time.perf_counter() - started_at) * 1000))

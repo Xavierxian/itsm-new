@@ -1,0 +1,47 @@
+<div class="journal-records{% if overview %} journal-audit{% endif %}">
+    {% if entries %}
+        <div class="journal-cols journal-labels" aria-hidden="true">
+            {% if overview %}
+                <span>操作时间</span><span>操作人</span><span>所属模块</span><span>操作</span><span>操作对象</span>
+            {% else %}
+                <span>时间与来源</span><span>日志内容</span>
+            {% endif %}
+            <span>{% if overview %}结果{% else %}状态 / 级别{% endif %}</span>
+        </div>
+    {% endif %}
+    {% for entry in entries %}
+        <details>
+            <summary class="journal-cols">
+                {% if overview %}
+                    <time>{{ entry.time }}</time>
+                    <span>{{ entry.actor }}</span>
+                    <span>{{ entry.title }}</span>
+                    <span>{{ entry.action }}</span>
+                    <span class="audit-target" title="{{ entry.target }}">{{ entry.target }}</span>
+                {% else %}
+                    <span class="journal-meta">{{ entry.meta }}</span>
+                    <span class="journal-copy"><b>{{ entry.title }}</b>{{ entry.summary }}</span>
+                {% endif %}
+                <span class="journal-state state-{{ entry.tone }}">{{ entry.badge }}</span>
+            </summary>
+            <div class="journal-more">
+                {% if overview %}<p>{{ entry.summary }}</p>{% endif %}
+                <dl>
+                    {% for row in entry.details %}
+                        <div><dt>{{ row.label }}</dt><dd>{{ row.value }}</dd></div>
+                    {% endfor %}
+                </dl>
+                {% if entry.change_rows %}
+                    <h4>字段变更明细</h4>
+                    <dl>
+                        {% for row in entry.change_rows %}
+                            <div><dt>{{ row.label }}</dt><dd>{{ row.value }}</dd></div>
+                        {% endfor %}
+                    </dl>
+                {% endif %}
+            </div>
+        </details>
+    {% empty %}
+        <p class="journal-empty">暂无日志记录</p>
+    {% endfor %}
+</div>

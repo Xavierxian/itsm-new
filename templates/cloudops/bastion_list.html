@@ -4,8 +4,9 @@
 {% block title %}{{ page_title }} | ITSM 平台{% endblock %}
 
 {% block content %}
+<link rel="stylesheet" href="{% static 'css/bastion.css' %}">
 <section
-    class="surface-card surface-card-spacious subpage-panel-v2 bastion-panel-v2"
+    class="jump-page"
     data-bastion-page
     data-config-ready="{{ config_ready|yesno:'1,0' }}"
     data-default-cloud-id="{{ default_cloud_id }}"
@@ -21,115 +22,126 @@
     data-host-user-auth-url="{{ api_host_user_auth_url }}"
     data-credential-password-url="{{ api_credential_password_url }}"
 >
-    <div class="bastion-head-v2">
-        <div>
-            <h3>{{ page_title }}</h3>
-        </div>
-        <div class="bastion-actions-v2">
-            <a class="secondary-button" href="{{ ssh_proxy_url }}" target="_blank" rel="noopener">免登录跳转</a>
-            <button id="bastion-ping-btn" class="secondary-button" type="button">连通性检测</button>
-            <button id="bastion-refresh-btn" class="primary-button" type="button">刷新清单</button>
-        </div>
+    <div class="jump-stats">
+        <article class="bastion-summary-card-v2 jump-stat">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h18v7H3zM3 14h18v7H3zM6 6.5h2m-2 11h2"/></svg>
+            <span>主机总数</span>
+            <strong id="bastion-total-hosts">--</strong>
+        </article>
+        <article class="bastion-summary-card-v2 jump-stat">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h5l3-8 4 16 3-8h5"/></svg>
+            <span>在线用户</span>
+            <strong id="bastion-online-users">{{ online_count|default:0 }}</strong>
+        </article>
+        <article class="bastion-summary-card-v2 jump-stat">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 12a4 4 0 1 0 0-8 4 4 0 1 0 0 8ZM2 21v-2q0-5 7-5t7 5v2m0-17q7 4 0 8m2 2q4 1 4 6"/></svg>
+            <span>用户总数</span>
+            <strong id="bastion-total-users">--</strong>
+        </article>
+        <article class="bastion-summary-card-v2 jump-stat">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 14a6 6 0 1 0-4-4l-8 8v4h4v-3h3v-3h3zM16 7h.1"/></svg>
+            <span>凭证总数</span>
+            <strong id="bastion-total-credentials">--</strong>
+        </article>
     </div>
 
     {% if bootstrap_error %}
         <div class="bastion-alert-v2 bastion-alert-warning-v2">{{ bootstrap_error }}</div>
     {% endif %}
-    <div id="bastion-notice" class="bastion-alert-v2" hidden></div>
+    <div id="bastion-notice" role="status" class="bastion-alert-v2" hidden></div>
 
-    <div class="bastion-summary-v2 bastion-summary-grid-v2">
-        <article class="bastion-summary-card-v2">
-            <span>总主机数量</span>
-            <strong id="bastion-total-hosts">--</strong>
-        </article>
-        <article class="bastion-summary-card-v2">
-            <span>在线人数</span>
-            <strong id="bastion-online-users">{{ online_count|default:0 }}</strong>
-        </article>
-        <article class="bastion-summary-card-v2">
-            <span>用户总数</span>
-            <strong id="bastion-total-users">--</strong>
-        </article>
-        <article class="bastion-summary-card-v2">
-            <span>凭证数量</span>
-            <strong id="bastion-total-credentials">--</strong>
-        </article>
-    </div>
 
-    <section class="bastion-console-v2">
-        <div class="bastion-console-head-v2">系统控制面板</div>
-        <div class="bastion-console-grid-v2">
-            <article class="bastion-control-card-v2">
-                <h4>主机管理</h4>
-                <div class="bastion-control-row-v2">
-                    <button id="bastion-load-hosts-btn" class="secondary-button" type="button">查看主机</button>
-                    <a id="bastion-export-link" class="secondary-button" href="{{ api_export_url }}?cloud_id={{ default_cloud_id|urlencode }}">导出数据</a>
-                </div>
-                <label class="bastion-field-v2">
-                    <span>主机标识（Host ID / 主机名 / IP）</span>
-                    <input id="bastion-host-action-input" type="text" placeholder="输入主机标识">
+    <section class="jump-workspace">
+        <header class="jump-top">
+            <div class="jump-tabs" aria-label="管理工具" role="group">
+                <button type="button" aria-controls="jump-hosts" aria-expanded="false">主机管理</button>
+                <button type="button" aria-controls="jump-users" aria-expanded="false">用户授权</button>
+                <button type="button" aria-controls="jump-password" aria-expanded="false">凭证管理</button>
+            </div>
+            <div class="jump-row">
+                <button id="bastion-ping-btn" class="secondary-button" type="button">连通性检测</button>
+            </div>
+        </header>
+        <article id="jump-hosts" class="jump-tools" hidden>
+            <label class="bastion-field-v2">
+                <span>主机标识（Host ID / 主机名 / IP）</span>
+                <input id="bastion-host-action-input" type="text" placeholder="输入主机标识">
+            </label>
+            <div class="jump-row">
+                <button id="bastion-restart-by-input-btn" class="secondary-button bastion-warning-btn-v2" type="button">重启</button>
+                <button id="bastion-delete-by-input-btn" class="danger-button" type="button">删除</button>
+            </div>
+        </article>
+
+        <article id="jump-users" class="jump-tools" hidden>
+            <label for="bastion-user-account-input">用户账号</label>
+            <div class="jump-row">
+                <input id="bastion-user-account-input" autocomplete="off" type="text" placeholder="输入用户账号">
+                <button id="bastion-query-user-btn" class="primary-button" type="button">查询用户</button>
+            </div>
+            <div id="bastion-user-query-result" class="bastion-inline-result-v2">未查询用户</div>
+            <button id="bastion-add-auth-btn" class="primary-button" type="button">添加授权</button>
+        </article>
+
+        <article id="jump-password" class="jump-tools" hidden>
+            <label class="bastion-field-v2">
+                <span>主机标识（Host ID / 主机名 / IP）</span>
+                <input id="bastion-password-host-input" type="text" placeholder="输入主机标识">
+            </label>
+            <label class="bastion-field-v2">
+                <span>新密码</span>
+                <input id="bastion-password-input" type="password" autocomplete="new-password" placeholder="输入新密码">
+            </label>
+            <button id="bastion-change-password-btn" class="primary-button" type="button">修改密码</button>
+
+        </article>
+        <div class="jump-bar">
+            <h2>主机列表 <span id="jump-count" aria-live="polite"></span></h2>
+            <div class="jump-filters">
+                <label class="jump-search">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+                    <input id="bastion-search" aria-label="搜索主机" type="search" placeholder="搜索 IP、主机名、系统、描述或 ID">
                 </label>
-                <div class="bastion-control-row-v2">
-                    <button id="bastion-restart-by-input-btn" class="secondary-button bastion-warning-btn-v2" type="button">重启</button>
-                    <button id="bastion-delete-by-input-btn" class="danger-button" type="button">删除</button>
-                </div>
-            </article>
-
-            <article class="bastion-control-card-v2">
-                <h4>用户管理</h4>
-                <div class="bastion-control-row-v2">
-                    <input id="bastion-user-account-input" type="text" placeholder="输入用户账号">
-                    <button id="bastion-query-user-btn" class="primary-button" type="button">查询用户</button>
-                </div>
-                <div id="bastion-user-query-result" class="bastion-inline-result-v2">未查询用户</div>
-                <button id="bastion-add-auth-btn" class="primary-button primary-button-wide" type="button">添加授权</button>
-            </article>
-
-            <article class="bastion-control-card-v2">
-                <h4>凭证管理</h4>
-                <label class="bastion-field-v2">
-                    <span>主机标识（Host ID / 主机名 / IP）</span>
-                    <input id="bastion-password-host-input" type="text" placeholder="输入主机标识">
-                </label>
-                <label class="bastion-field-v2">
-                    <span>新密码</span>
-                    <input id="bastion-password-input" type="password" placeholder="输入新密码">
-                </label>
-                <button id="bastion-change-password-btn" class="primary-button primary-button-wide" type="button">修改密码</button>
-            </article>
+                <select id="jump-status" aria-label="按主机状态筛选">
+                    <option value="">全部状态</option><option value="在线">在线</option><option value="离线">离线</option>
+                </select>
+                <a id="bastion-export-link" class="secondary-button" href="{{ api_export_url }}?cloud_id={{ default_cloud_id|urlencode }}">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>导出全部
+                </a>
+                <button id="bastion-refresh-btn" class="secondary-button" type="button">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a8 8 0 1 0-1 7M20 4v6h-6"/></svg>刷新
+                </button>
+            </div>
         </div>
+        <div id="bastion-hosts-list-section" class="jump-scroll">
+            <table class="jump-table">
+                <thead>
+                    <tr>
+                        <th>主机 IP / 名称</th>
+                        <th>操作系统</th>
+                        <th>主机描述</th>
+                        <th>状态</th>
+                        <th>主机 ID</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody id="bastion-table-body">
+                    <tr>
+                        <td colspan="6">
+                            <div class="empty-inline empty-inline-v4">正在加载堡垒机清单...</div>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <footer class="jump-pages">
+            <label>每页 <select id="jump-size"><option>20</option><option>50</option><option>100</option></select> 条</label>
+            <span id="jump-range"></span>
+            <button class="secondary-button" id="jump-prev" type="button" disabled>上一页</button>
+            <button class="secondary-button" id="jump-next" type="button" disabled>下一页</button>
+        </footer>
     </section>
-
-    <div class="bastion-toolbar-v2">
-        <label class="bastion-field-v2 bastion-field-search-v2">
-            <span>快速搜索</span>
-            <input id="bastion-search" type="search" placeholder="按主机名、IP、系统、描述、Host ID 过滤">
-        </label>
-        <button id="bastion-refresh-table-btn" class="secondary-button" type="button">刷新</button>
-    </div>
-
-    <div id="bastion-hosts-list-section" class="table-shell table-shell-v4 bastion-table-v2">
-        <table class="data-table data-table-v4list">
-            <thead>
-                <tr>
-                    <th>主机IP</th>
-                    <th>系统</th>
-                    <th>描述</th>
-                    <th>状态</th>
-                    <th>Host ID</th>
-                    <th>操作</th>
-                </tr>
-            </thead>
-            <tbody id="bastion-table-body">
-                <tr>
-                    <td colspan="6">
-                        <div class="empty-inline empty-inline-v4">正在加载堡垒机清单...</div>
-                    </td>
-                </tr>
-            </tbody>
-        </table>
-    </div>
-
 </section>
 
 <div class="confirm-modal bastion-modal-v2" id="bastion-credential-modal" hidden>

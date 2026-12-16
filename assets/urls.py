@@ -1,4 +1,4 @@
-﻿from django.urls import path
+﻿from django.urls import include, path
 
 from assets.views import (
     DomainScanProgressApiView,
@@ -23,6 +23,7 @@ from assets.views import (
 app_name = "assets"
 
 urlpatterns = [
+    path("services/", include("assets.inventory.urls")),
     path("virtual-machines/", VirtualMachineListView.as_view(), name="vm-list"),
     path("virtual-machines/create/", VirtualMachineCreateView.as_view(), name="vm-create"),
     path("virtual-machines/<int:pk>/edit/", VirtualMachineUpdateView.as_view(), name="vm-edit"),

@@ -43,6 +43,32 @@ class LoginViewTests(TestCase):
         self.assertEqual(response["X-Frame-Options"], "DENY")
         self.assertEqual(response["X-Content-Type-Options"], "nosniff")
 
+    def test_login_returns_to_requested_vm_page_with_filters(self):
+        target = "/assets/virtual-machines/?page=2&q=test"
+        page = self.client.get(target, follow=True)
+        self.assertEqual(page.context["next_url"], target)
+        response = self.client.post(reverse("accounts:login"), {
+            "username": "tester", "password": "SecurePass@123", "next": target,
+        })
+        self.assertRedirects(response, target, fetch_redirect_response=False)
+        self.assertRedirects(self.client.get(reverse("accounts:login"), {"next": target}),
+                             target, fetch_redirect_response=False)
+
+    def test_login_retry_keeps_destination(self):
+        target = "/assets/virtual-machines/"
+        response = self.client.post(reverse("accounts:login"), {
+            "username": "tester", "password": "wrong", "next": target,
+        })
+        self.assertContains(response, f'name="next" value="{target}"')
+
+    def test_login_ignores_external_and_recursive_destinations(self):
+        self.client.force_login(self.user)
+        for target in ("", "https://example.org/", "//example.org/", r"/\example.org/",
+                       reverse("accounts:login") + "?next=/"):
+            with self.subTest(target=target):
+                response = self.client.get(reverse("accounts:login"), {"next": target})
+                self.assertRedirects(response, reverse("core:dashboard"), fetch_redirect_response=False)
+
     def test_failed_login_creates_log(self):
         response = self.client.post(
             reverse("accounts:login"),
@@ -231,3 +257,21 @@ class UserDeleteViewTests(TestCase):
         )
         self.assertEqual(response.status_code, 403)
         self.assertTrue(self.user_model.objects.filter(pk=self.target_user.pk).exists())
+
+
+class UserRoleListTests(TestCase):
+    def test_roles_and_search(self):
+        from accounts.models import Role, User
+
+        viewer = User.objects.create_superuser("viewer")
+        member = User.objects.create_user("member")
+        member.roles.add(Role.objects.create(name="运维一组"), Role.objects.create(name="运维二组"))
+        self.client.force_login(viewer)
+        url = reverse("accounts:user-list")
+        page = self.client.get(url)
+        self.assertContains(page, "未分配")
+        self.assertContains(page, "运维一组、运维二组")
+        for term in ("运维", "运维一组"):
+            page = self.client.get(url, {"q": term})
+            self.assertEqual(page.context["paginator"].count, 1)
+            self.assertContains(page, "运维一组、运维二组")

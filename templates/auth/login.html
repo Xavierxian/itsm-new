@@ -7,50 +7,39 @@
     {% load static %}
     <link rel="icon" type="image/png" href="{% static 'images/title.png' %}">
     <link rel="shortcut icon" type="image/png" href="{% static 'images/title.png' %}">
+    <script src="{% static 'js/theme.js' %}"></script>
     <link rel="stylesheet" href="{% static 'css/app.css' %}">
+    <link rel="stylesheet" href="{% static 'css/console.css' %}">
+    <link rel="stylesheet" href="{% static 'css/theme.css' %}">
 </head>
 <body class="login-body login-body-v5">
+{% include "core/theme_toggle.html" %}
 <main class="login-scene-v5">
     <section class="login-shell-v5">
-        <aside class="login-hero-v5">
-            <div class="login-brand-v5">
-                <img class="login-brand-image-v5" src="{% static 'images/title.png' %}" alt="BAISON ITSM">
-            </div>
-
-            <div class="login-copy-v5">
-                <span class="login-kicker-v5">Platform Modules</span>
-                <h1>
-                    <span>统一资产与云运维入口</span>
-                    <span>监控、授权、审计全链路闭环</span>
-                </h1>
-                <p>覆盖端口/域名映射、BSECP 授权查询、主机与 K8S 资源监控，以及登录与操作审计留痕。</p>
-            </div>
-
-            <div class="login-feature-grid-v5">
-                <article>
-                    <strong>资产与映射</strong>
-                    <span>虚拟机、物理机、NameSpace、端口与域名映射</span>
-                </article>
-                <article>
-                    <strong>云管家入口</strong>
-                    <span>堡垒机清单与免登录跳转，提升远程运维效率</span>
-                </article>
-                <article>
-                    <strong>监控与任务</strong>
-                    <span>主机、K8S 资源监控与定时任务执行追踪</span>
-                </article>
-                <article>
-                    <strong>权限与审计</strong>
-                    <span>RBAC 权限模型、登录日志、操作与安全事件审计</span>
-                </article>
-            </div>
+        <aside class="ops-intro">
+            <div><svg class="ops-mark" viewBox="0 0 36 36" aria-hidden="true"><path fill="#609aff" d="M2 10 18 1l16 9-16 9z"/><path fill="#3379f5" d="m2 15 16 9 16-9v6l-16 9-16-9z"/><path fill="#96c6ff" d="m2 25 16 9 16-9v4l-16 9-16-9z" transform="translate(0 -1)"/></svg> BAISON ITSM</div>
+            <h1>IT 运维管理平台</h1>
+            <p>资产管理　 /　 资源监控　 /　 安全审计</p>
+            <svg class="ops-network" viewBox="0 0 480 240" fill="none" aria-hidden="true">
+                <defs>
+                    <g id="rack" stroke="#9bcaff" stroke-linejoin="round">
+                        <path fill="#1a509c" d="M0 0 64 32 128 0v20L64 52 0 20Z"/>
+                        <path fill="#2d71ce" d="m0 0 64-32 64 32-64 32Z"/>
+                        <path d="M64 32v20m12-16 39-20M10 14l4 2m5 3 4 2" stroke-width="2"/>
+                    </g>
+                </defs>
+                <path stroke="#6599dc" d="m0 120 240 120 240-120M0 70l240 120L480 70M0 20l240 120L480 20M0 170 340 0M480 170 140 0M84 240 480 42M396 240 0 42" opacity=".4"/>
+                <path stroke="#a6dbff" stroke-width="2" d="m82 122 158 79 156-78M240 201v-75"/>
+                <use href="#rack" x="18" y="95"/><use href="#rack" x="334" y="95"/>
+                <use href="#rack" x="176" y="92"/><use href="#rack" x="176" y="64"/><use href="#rack" x="176" y="36"/>
+                <circle cx="240" cy="201" r="5" fill="#b4ebff"/>
+            </svg>
         </aside>
-
         <section class="login-card-v5">
             <div class="login-card-head-v5">
-                <span class="login-kicker-v5 login-kicker-v5-card">Console Access</span>
+                <strong>BAISON ITSM</strong>
                 <h2>登录控制台</h2>
-                <p>请输入账号信息继续访问</p>
+                <p>使用你的运维账号继续访问</p>
             </div>
 
             {% if messages %}
@@ -83,10 +72,11 @@
             </form>
 
             <p class="login-security-hint-v5">安全策略：连续失败 {{ failure_limit }} 次将锁定 {{ lock_minutes }} 分钟。</p>
-            <p class="login-footnote-v5">请使用平台分配的运维账号登录，所有操作将纳入安全审计。</p>
+
         </section>
     </section>
 </main>
 <script src="{% static 'js/login_alert_visibility.js' %}"></script>
+<script src="{% static 'js/console.js' %}"></script>
 </body>
 </html>

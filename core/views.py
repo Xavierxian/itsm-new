@@ -280,11 +280,14 @@ class SearchableListView(LoginRequiredMixin, PermissionRequiredMixin, ListView):
         queryset = super().get_queryset()
         query = self.request.GET.get("q", "").strip()
         if query and self.search_fields:
-            filters = Q()
-            for field in self.search_fields:
-                filters |= Q(**{f"{field}__icontains": query})
-            queryset = queryset.filter(filters)
+            queryset = queryset.filter(self.get_search_filter(query))
         return queryset
+
+    def get_search_filter(self, query):
+        filters = Q()
+        for field in self.search_fields:
+            filters |= Q(**{f"{field}__icontains": query})
+        return filters
 
     def get_paginate_by(self, queryset):
         default = self.paginate_by
@@ -433,6 +436,7 @@ class ManagedUpdateView(LoginRequiredMixin, PermissionRequiredMixin, UpdateView)
         return self.request.user.has_perm(self._required_delete_permission())
 
     def _handle_delete(self):
+        self.request._audit_action = "delete"
         if not self.allow_delete:
             raise PermissionDenied
         if not self.user_can_delete():
@@ -441,10 +445,13 @@ class ManagedUpdateView(LoginRequiredMixin, PermissionRequiredMixin, UpdateView)
         self.object = self.get_object()
         can_delete, deny_reason = self.can_delete_object(self.object)
         if not can_delete:
+            self.request._audit_denied = True
             messages.error(self.request, deny_reason or "当前记录不允许删除。")
             return redirect(self.request.path)
 
         object_label = str(self.object)
+        self.object._audit_pk = self.object.pk
+        self.object.delete()
         object_model_label = self.object._meta.verbose_name
         log_operation(
             user=self.request.user,
@@ -454,7 +461,6 @@ class ManagedUpdateView(LoginRequiredMixin, PermissionRequiredMixin, UpdateView)
             request=self.request,
             result="success",
         )
-        self.object.delete()
         messages.success(
             self.request,
             self.delete_success_message or f"{object_model_label}删除成功：{object_label}",

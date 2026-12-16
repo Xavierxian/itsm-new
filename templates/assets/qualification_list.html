@@ -6,39 +6,30 @@
 
 {% block content %}
 {% if summary_cards %}
-<section class="summary-strip-v4" aria-label="页面统计">
+<nav class="qual-filters" aria-label="按资质状态筛选">
     {% for card in summary_cards %}
-        <article class="summary-tile-v4 {{ card.accent_class }}{% if card.is_active %} is-active{% endif %}{% if card.filter_url %} is-clickable{% endif %}">
-            <div class="summary-icon-v4" aria-hidden="true">
-                {% if card.icon == "success" %}
-                    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"></circle><path d="M8.5 12.5l2.2 2.2 4.8-5.2"></path></svg>
+        <a class="qual-filter {{ card.accent_class }}" href="{{ card.filter_url }}"{% if card.is_active %} aria-current="true"{% endif %}>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+                {% if card.icon == "stack" %}
+                    <path d="M5 3h14v18H5zM9 8h6M9 12h6M9 16h3"/>
+                {% elif card.accent_class == "is-danger" %}
+                    <circle cx="12" cy="12" r="9"/><path d="M12 7v6m0 4v-.2"/>
                 {% elif card.icon == "warning" %}
-                    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"></circle><path d="M12 8v5"></path><circle cx="12" cy="16.5" r="0.8" fill="currentColor" stroke="none"></circle></svg>
-                {% elif card.icon == "globe" %}
-                    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M3 12h18"></path><path d="M12 3a14 14 0 0 1 0 18"></path><path d="M12 3a14 14 0 0 0 0 18"></path></svg>
-                {% elif card.icon == "stack" %}
-                    <svg viewBox="0 0 24 24"><path d="M12 3l8 4-8 4-8-4 8-4z"></path><path d="M4 12l8 4 8-4"></path><path d="M4 17l8 4 8-4"></path></svg>
+                    <circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>
                 {% else %}
-                    <svg viewBox="0 0 24 24"><path d="M12 5v4"></path><path d="M5 19v-4"></path><path d="M19 19v-4"></path><circle cx="12" cy="5" r="2"></circle><circle cx="5" cy="19" r="2"></circle><circle cx="19" cy="19" r="2"></circle><path d="M12 9v2"></path><path d="M12 11H5"></path><path d="M12 11h7"></path><path d="M5 11v6"></path><path d="M19 11v6"></path></svg>
+                    <path d="M12 2 4 5v6q0 7 8 11 8-4 8-11V5zM8.5 12l2.5 2.5 5-5"/>
                 {% endif %}
-            </div>
-            <div class="summary-copy-v4">
-                <strong>{{ card.value }}</strong>
-                <span>{{ card.label }}</span>
-            </div>
-            {% if card.filter_url %}
-                <a class="summary-card-link-v4" href="{{ card.filter_url }}" aria-label="筛选 {{ card.label }}"></a>
-            {% endif %}
-        </article>
+            </svg>
+            <span>{{ card.label }}</span><strong>{{ card.value }}</strong>
+        </a>
     {% endfor %}
-</section>
+</nav>
 {% endif %}
 
-<section class="surface-card surface-card-spacious subpage-panel-v2 list-panel-v4{% if panel_css_class %} {{ panel_css_class }}{% endif %}">
+<section class="surface-card surface-card-spacious subpage-panel-v2 list-panel-v4 qual-panel">
     <div class="list-panel-head-v4">
         <div>
-            <h3>{{ page_title }}</h3>
-            <p class="list-panel-sub-v4">共 {{ page_obj.paginator.count|default:0 }} 条记录，当前第 {{ page_obj.number|default:1 }} 页，每页 {{ current_per_page }} 条。</p>
+            <h3>资质清单<span class="asset-count">{{ page_obj.paginator.count|default:0 }} 条</span></h3>
         </div>
         <div class="list-toolbar-v4">
             <form class="list-search-v4" method="get" data-auto-reset-search>
@@ -46,7 +37,7 @@
                     <input type="hidden" name="{{ key }}" value="{{ value }}">
                 {% endfor %}
                 <label class="sr-only" for="list-search">搜索</label>
-                <input id="list-search" type="search" name="q" placeholder="输入关键字搜索" value="{{ query }}" data-auto-reset-input>
+                <input id="list-search" type="search" name="q" placeholder="搜索资质、主体、管理员或供应商" value="{{ query }}" data-auto-reset-input>
                 <button class="secondary-button" type="submit">筛选</button>
             </form>
             {% if create_url %}
@@ -55,74 +46,42 @@
         </div>
     </div>
 
-    <div class="table-shell table-shell-v4 qualification-table-shell-v2">
-        <table class="data-table data-table-v4list qualification-table-v2">
+    <div class="asset-scroll qual-scroll">
+        <table class="qual-table" aria-label="资质清单">
             <thead>
                 <tr>
-                    {% for column in columns %}
-                        <th>{{ column }}</th>
-                    {% endfor %}
-                    {% if show_actions %}
-                        <th>操作</th>
-                    {% endif %}
+                    <th>资质名称 / 类别</th><th>归属主体 / 部门</th><th>管理员</th><th>状态</th>
+                    <th>到期日</th><th>费用 / 供应商</th><th>修改记录</th>
+                    {% if show_actions %}<th>操作</th>{% endif %}
                 </tr>
             </thead>
             <tbody id="qualification-table-body">
                 {% for row in rows %}
-                    <tr class="qualification-row-clickable" data-edit-url="{% if row.edit_url %}{{ row.edit_url }}?next={{ request.get_full_path|urlencode }}{% endif %}">
-                        {% for cell in row.cells %}
-                            <td class="cell-v4 cell-v4-{{ cell.accessor }}">
-                                {% if cell.accessor == "qualification_category" %}
-                                    <span class="qualification-chip-v2 qualification-chip-v2-category">{{ cell.value|default:"未分类" }}</span>
-                                {% elif cell.accessor == "qualification_name" %}
-                                    <div class="qualification-name-v2">
-                                        <strong>{{ cell.value|default:"-" }}</strong>
-                                        <span>点击进入编辑</span>
-                                    </div>
-                                {% elif cell.accessor == "status_label" %}
-                                    {% if cell.tone %}
-                                        <span class="result-badge-v4 result-badge-v4-{{ cell.tone }}">{{ cell.value|default:"-" }}</span>
-                                    {% else %}
-                                        <span class="qualification-chip-v2 qualification-chip-v2-neutral">{{ cell.value|default:"-" }}</span>
-                                    {% endif %}
-                                {% elif cell.accessor == "cost" %}
-                                    {% if cell.value %}
-                                        <span class="qualification-cost-v2">¥{{ cell.value }}</span>
-                                    {% else %}
-                                        <span class="table-muted">-</span>
-                                    {% endif %}
-                                {% elif cell.accessor == "purchase_detail_count" %}
-                                    <span class="qualification-chip-v2 qualification-chip-v2-count">{{ cell.value|default_if_none:0 }}</span>
-                                {% elif cell.accessor == "supplier_name" %}
-                                    <span class="{% if cell.value %}qualification-supplier-v2{% else %}table-muted{% endif %}">{{ cell.value|default:"未填写" }}</span>
-                                {% elif cell.accessor == "expire_date" %}
-                                    <span class="qualification-date-v2{% if cell.is_expired %} is-expired{% endif %}"{% if cell.is_expired %} title="已过期"{% endif %}>{{ cell.value|default:"-" }}</span>
-                                {% elif cell.accessor == "last_update_time" %}
-                                    <span class="qualification-date-v2">{{ cell.value|default:"-" }}</span>
-                                {% else %}
-                                    {{ cell.value|default:"-" }}
-                                {% endif %}
-                            </td>
-                        {% endfor %}
+                {% with obj=row.object expiry=row.fields.expire_date status=row.fields.status_label %}
+                    <tr{% if row.edit_url %} data-edit-url="{{ row.edit_url }}?next={{ request.get_full_path|urlencode }}"{% endif %}>
+                        <td class="qual-name">{{ obj.qualification_name|default:"未命名" }}<small>{{ obj.qualification_category|default:"未分类" }}</small></td>
+                        <td data-label="归属">{{ obj.belong_entity|default:"—" }}<small>{{ obj.belong_department|default:"—" }}</small></td>
+                        <td data-label="管理员">{{ obj.manager|default:"—" }}</td>
+                        <td data-label="状态"><span class="qual-state {{ status.tone }}">{{ status.value|default:"—" }}</span></td>
+                        <td data-label="到期日" class="qual-expiry{% if expiry.is_expired %} expired{% elif expiry.days_left != None %} soon{% endif %}">
+                            {{ obj.expire_date|date:"Y-m-d"|default:"—" }}
+                            {% if expiry.is_expired %}<small>已过期</small>
+                            {% elif expiry.days_left == 0 %}<small>今天到期</small>
+                            {% elif expiry.days_left %}<small>剩余 {{ expiry.days_left }} 天</small>{% endif %}
+                        </td>
+                        <td data-label="费用 / 供应商">{% if obj.cost %}¥{{ obj.cost }}{% else %}—{% endif %}<small>{{ obj.supplier_name|default:"—" }}</small></td>
+                        <td data-label="修改记录">{{ obj.purchase_detail_count|default_if_none:0 }} 次<small>{{ obj.last_update_time|date:"Y-m-d H:i"|default:"—" }}</small></td>
                         {% if show_actions %}
-                            <td class="cell-v4 qualification-row-action-v2">
+                            <td class="qual-action">
                                 {% if row.edit_url %}
-                                    <a class="secondary-button qualification-edit-link-v2" href="{{ row.edit_url }}?next={{ request.get_full_path|urlencode }}" data-qualification-edit>编辑</a>
-                                {% else %}
-                                    <span class="table-muted">-</span>
-                                {% endif %}
+                                    <a href="{{ row.edit_url }}?next={{ request.get_full_path|urlencode }}" data-qualification-edit aria-label="编辑 {{ obj.qualification_name }}">编辑</a>
+                                {% else %}—{% endif %}
                             </td>
                         {% endif %}
                     </tr>
+                {% endwith %}
                 {% empty %}
-                    <tr>
-                        <td colspan="{{ empty_colspan }}">
-                            <div class="empty-inline empty-inline-v4">
-                                <strong>暂无数据</strong>
-                                <span>可通过上方“新增资质”创建第一条数据。</span>
-                            </div>
-                        </td>
-                    </tr>
+                    <tr class="qual-empty"><td colspan="{% if show_actions %}8{% else %}7{% endif %}">暂无符合条件的资质</td></tr>
                 {% endfor %}
             </tbody>
         </table>

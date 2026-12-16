@@ -13,8 +13,9 @@ NAVIGATION = [
             {"label": "虚拟机", "url": "assets:vm-list", "permission": "assets.view_virtualmachine"},
             {"label": "物理机", "url": "assets:host-list", "permission": "assets.view_physicalhost"},
             {"label": "NameSpace", "url": "assets:namespace-list", "permission": "assets.view_namespace"},
-            {"label": "域名扫描报告", "url": "assets:domain-scan-report", "permission": "mappings.view_domainmapping"},
             {"label": "资质管理", "url": "assets:qualification-list", "permission": "assets.view_qualificationmanagement"},
+            {"label": "服务扫描", "url": "assets:service-inventory", "permission": "assets.view_serviceinventoryjob"},
+            {"label": "域名扫描", "url": "assets:domain-scan-report", "permission": "mappings.view_domainmapping"},
         ],
     },
     {

@@ -1,0 +1,28 @@
+{% load editor %}
+{% for field in form.hidden_fields %}{{ field }}{{ field.errors }}{% endfor %}
+{% for title, fields in form|editor_sections %}
+    <section class="edit-section">
+        <h3>{{ title }}</h3>
+        <div class="editor-grid{% if fields|length == 2 %} edit-pair{% endif %}">
+            {% for field in fields %}
+                <div data-field="{{ field.name }}" class="field {% if field.field.required %}is-required {% endif %}{% if field.errors %}has-error{% endif %}{% if field.field.widget.input_type == 'checkbox' %} field-checkbox{% endif %}{% if field.field.widget.allow_multiple_selected %} field-multiselect{% endif %}">
+                    {% if field.field.widget.input_type == "checkbox" %}
+                        <label class="checkbox-row" for="{{ field.id_for_label }}">
+                            {{ field }}
+                            <span>{{ field.label }}</span>
+                        </label>
+                    {% else %}
+                        <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                        {{ field }}
+                    {% endif %}
+                    {% if field.help_text %}
+                        <small class="field-hint">{{ field.help_text }}</small>
+                    {% endif %}
+                    {% if field.errors %}
+                        <small class="field-error">{{ field.errors|striptags }}</small>
+                    {% endif %}
+                </div>
+            {% endfor %}
+        </div>
+    </section>
+{% endfor %}

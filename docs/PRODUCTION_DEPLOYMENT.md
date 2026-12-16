@@ -9,14 +9,33 @@ This project can run in production on both Linux and Windows without Nginx.
 - `DJANGO_ENV=production`
 - `DJANGO_DEBUG=False`
 
+## Ubuntu 数据库传输加密
+
+上线前先为主库、授权 MySQL 和监控 MySQL 启用 TLS。数据库证书的 SAN 需要包含对应 HOST 的 DNS 名称，使用 IP 连接时需包含对应 IP。SQL Server 也需要配置可信的服务端证书。仅修改应用无法让不支持 TLS 的数据库接受加密连接。
+
+连接账号、密码、地址、端口和库名仍由 `.env` 提供。限制文件仅服务账号可读，例如设置属主为服务账号并执行 `chmod 600 .env`。不要提交或公开该文件。生产环境使用 `DJANGO_ENV=production`。MySQL 默认读取系统 CA，私有 CA 可按下面示例配置。监控库未指定 CA 时沿用主库 CA。
+
+```dotenv
+MYSQL_SSL_CA=/etc/itsm/mysql-ca.pem
+MYSQL_AUTH_SSL_CA=/etc/itsm/auth-ca.pem
+MONITORING_K8S_DB_SSL_CA=/etc/itsm/mysql-ca.pem
+```
+
+使用授权 SQL Server 时，在 Ubuntu 上按发行版安装 Microsoft ODBC Driver 18 for SQL Server（msodbcsql18）和 unixODBC。将私有根 CA 的 PEM 文件以 .crt 后缀安装到 /usr/local/share/ca-certificates/ 并执行 `sudo update-ca-certificates`。生产连接使用 Encrypt=yes 和 TrustServerCertificate=no。安装 Python 包 pyodbc 后仍需系统驱动。
+
+安装依赖后，在迁移、切流或重启 Web 和 Celery 前，以服务账号执行 `DJANGO_ENV=production python manage.py check_db_tls`。该命令检查已配置的会话，未能确认加密时返回非零。SQL Server 检查需要读取当前会话的 sys.dm_exec_connections，权限不足时请 DBA 代为核对。不要为检查授予应用额外的全局管理权限。
+
+生产握手失败时停止连接。显式设置 development 的本地开发环境保留旧连接兼容行为，可能无加密，不可用作生产降级方案。数据库中的虚拟机密码格式没有变化，仍须限制查询权限和备份访问。
+
 ## 2. Install dependencies
 ```bash
-pip install -r requirements.txt
+python -m pip install --upgrade pip==26.3.1 && python -m pip install -r requirements.txt
 ```
 
 ## 3. Configure environment
 Use `.env.example` as baseline and ensure these are set:
-- `DJANGO_SECRET_KEY`
+- DJANGO_SECRET_KEY — generate a unique signing secret using Python secrets.token_urlsafe(64). Production rejects values that trigger Django W009.
+- FIELD_ENCRYPTION_KEY — for fresh installations use a separate Fernet.generate_key() value. For existing deployments using the signing-key fallback, preserve the existing derived Fernet key before rotating the signing secret. Verify all encrypted records before and after. Keep both secrets in protected configuration outside version control. Rotating the signing key without fallbacks invalidates existing signed sessions and links.
 - `DJANGO_ALLOWED_HOSTS`
 - `DJANGO_CSRF_TRUSTED_ORIGINS`
 - `SERVE_STATIC_WITH_DJANGO=True`

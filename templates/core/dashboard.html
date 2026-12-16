@@ -6,37 +6,21 @@
 
 {% block content %}
 <div class="dashboard-v3">
-    <section class="system-health-grid-v3">
+    <section class="ops-health" aria-label="系统健康状态">
         {% for item in health_cards %}
-            <article class="kpi-card-v3 health-card-v3 {{ item.tone_class }}">
-                <span class="kpi-label-v3">{{ item.label }}</span>
-                <strong>{{ item.status_text }}</strong>
+            <details class="{{ item.tone_class }}">
+                <summary>{{ item.label }} <b>{{ item.status_text }}</b></summary>
                 <p>{{ item.detail }}</p>
-            </article>
+            </details>
         {% endfor %}
     </section>
-
-    <section class="overview-grid-v3">
-        <article class="focus-card-v3 focus-card-primary-v3">
-            <span>风险</span>
-            <strong>{{ alerts|length }}</strong>
-            <p>安全事件</p>
-        </article>
-        <article class="focus-card-v3">
-            <span>近期操作</span>
-            <strong>{{ recent_logs|length }}</strong>
-            <p>审计记录</p>
-        </article>
+    <section class="ops-metrics" aria-label="资源与审计概况">
         {% for stat in stats %}
-            <article class="kpi-card-v3">
-                <span class="kpi-label-v3">{{ stat.label }}</span>
-                <strong>{{ stat.value }}</strong>
-                <p>当前纳管数量</p>
-            </article>
+            <article>{% include "core/metric_icon.html" with index=forloop.counter|add:2 %}<span>{{ stat.label }}</span><strong>{{ stat.value }}</strong></article>
         {% endfor %}
+        <article>{% include "core/metric_icon.html" with index=1 %}<span>近期未处理事件</span><strong>{{ alerts|length }}</strong></article>
+        <article>{% include "core/metric_icon.html" with index=2 %}<span>近期审计记录</span><strong>{{ recent_logs|length }}</strong></article>
     </section>
-
-    
 
     <section
         class="dashboard-insight-grid-v3"
@@ -48,11 +32,11 @@
     >
         <article class="panel-v3 dashboard-auth-panel-v3">
             <div class="dashboard-auth-head-v3">
-                <h3>BSECP授权数据一览表</h3>
+                <h3>BSECP 授权趋势</h3>
                 <div class="dashboard-auth-range-v3" role="tablist" aria-label="授权趋势时间范围">
-                    <button type="button" class="dashboard-auth-range-btn-v3 is-active" data-bsecp-range="week">一周</button>
-                    <button type="button" class="dashboard-auth-range-btn-v3" data-bsecp-range="half_month">半月</button>
-                    <button type="button" class="dashboard-auth-range-btn-v3" data-bsecp-range="month">一月</button>
+                    <button type="button" class="dashboard-auth-range-btn-v3 is-active" data-bsecp-range="week">近 7 天</button>
+                    <button type="button" class="dashboard-auth-range-btn-v3" data-bsecp-range="half_month">15 天</button>
+                    <button type="button" class="dashboard-auth-range-btn-v3" data-bsecp-range="month">30 天</button>
                 </div>
             </div>
             <div class="dashboard-auth-legend-v3" aria-hidden="true">
@@ -69,9 +53,9 @@
 
         <article class="panel-v3 dashboard-alert-panel-v3">
             <div class="dashboard-alert-head-v3">
-                <h3>分区告警信息</h3>
+                <h3>分区告警</h3>
                 <div class="dashboard-alert-actions-v3">
-                    <button id="dashboard-monitor-mail-btn" class="secondary-button dashboard-alert-action-btn-v3" type="button">发送邮件通知</button>
+                    <button id="dashboard-monitor-mail-btn" class="secondary-button dashboard-alert-action-btn-v3" type="button">邮件通知</button>
                     <button id="dashboard-monitor-refresh-btn" class="secondary-button dashboard-alert-action-btn-v3" type="button">刷新</button>
                 </div>
             </div>
@@ -79,7 +63,7 @@
                 <span id="dashboard-monitor-alert-time" class="dashboard-monitor-time-v3">--</span>
             </div>
             <div id="dashboard-monitor-alert-list" class="dashboard-alert-list-v3">
-                <div class="empty-inline empty-inline-v4">正在加载告警...</div>
+                <div class="ops-skeleton" role="status"><span class="sr-only">正在加载告警</span></div>
             </div>
         </article>
     </section>
@@ -88,7 +72,7 @@
     <section class="panel-v3 audit-panel-v3">
         <div class="panel-head-v3">
             <div>
-                <span class="panel-kicker-v3">Recent Audit</span>
+
                 <h3>近期操作审计</h3>
             </div>
             <a class="panel-link-v3" href="{% url 'logs:audit-log-list' %}">进入审计日志</a>

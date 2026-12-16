@@ -60,8 +60,8 @@ class DomainScanRiskTests(SimpleTestCase):
                 tcp_80_ok=False,
                 http_ok=False,
                 ssl_ok=True,
-                ssl_issue_date="2026-01-01 00:00:00",
-                ssl_expire_date="2026-12-31 23:59:59",
+                ssl_issue_date=self.cert_date(-120),
+                ssl_expire_date=self.cert_date(120),
                 ssl_days_left=120,
             )
         )
@@ -77,8 +77,8 @@ class DomainScanRiskTests(SimpleTestCase):
                 tcp_80_ok=True,
                 http_ok=False,
                 ssl_ok=True,
-                ssl_issue_date="2026-01-01 00:00:00",
-                ssl_expire_date="2026-12-31 23:59:59",
+                ssl_issue_date=self.cert_date(-120),
+                ssl_expire_date=self.cert_date(120),
                 ssl_days_left=120,
             )
         )
@@ -94,8 +94,8 @@ class DomainScanRiskTests(SimpleTestCase):
                 tcp_80_ok=False,
                 http_ok=False,
                 ssl_ok=True,
-                ssl_issue_date="2026-01-01 00:00:00",
-                ssl_expire_date="2026-12-31 23:59:59",
+                ssl_issue_date=self.cert_date(-120),
+                ssl_expire_date=self.cert_date(120),
                 ssl_days_left=120,
             )
         )
@@ -128,8 +128,8 @@ class DomainScanRiskTests(SimpleTestCase):
                 tcp_80_ok=False,
                 http_ok=True,
                 ssl_ok=True,
-                ssl_issue_date="2026-01-01 00:00:00",
-                ssl_expire_date="2026-12-31 23:59:59",
+                ssl_issue_date=self.cert_date(-120),
+                ssl_expire_date=self.cert_date(120),
                 ssl_days_left=120,
             )
         )
@@ -145,8 +145,8 @@ class DomainScanRiskTests(SimpleTestCase):
                 "tcp_80_ok": False,
                 "http_ok": False,
                 "ssl_ok": True,
-                "ssl_issue_date": "2026-01-01 00:00:00",
-                "ssl_expire_date": "2026-12-31 23:59:59",
+                "ssl_issue_date": self.cert_date(-120),
+                "ssl_expire_date": self.cert_date(120),
                 "ssl_days_left": 120,
                 "risk_level": "ERROR",
                 "risk_reason": "HTTP访问异常",

@@ -37,8 +37,7 @@
 <section class="surface-card surface-card-spacious subpage-panel-v2 list-panel-v4 list-panel-v4-assetshostcards">
     <div class="list-panel-head-v4">
         <div>
-            <h3>{{ page_title }}</h3>
-            <p class="list-panel-sub-v4">共 {{ page_obj.paginator.count|default:0 }} 条记录，当前第 {{ page_obj.number|default:1 }} 页，每页 {{ current_per_page }} 条。</p>
+            <h3>资产列表 <span class="asset-count">{{ page_obj.paginator.count|default:0 }} 条</span></h3>
         </div>
         <div class="list-toolbar-v4">
             <form class="list-search-v4" method="get" data-auto-reset-search>
@@ -55,83 +54,7 @@
         </div>
     </div>
 
-    <div class="vm-card-scroll">
-        <div class="vm-card-list">
-            {% for obj in object_list %}
-                <article class="vm-card-row">
-                    <section class="vm-main-card">
-                        <strong class="vm-main-ip">{{ obj.server_ip|default:"-" }}</strong>
-                        <span class="vm-main-host">{{ obj.model_name|default:"-" }}</span>
-                        <div class="vm-state-row">
-                            <span class="vm-env-pill">{{ obj.purchase_channel|default:"-" }}</span>
-                        </div>
-                    </section>
-
-                    <section class="vm-info-card">
-                        <span>购买日期</span>
-                        <strong>{{ obj.purchase_date|default:"-" }}</strong>
-                    </section>
-
-                    <section class="vm-info-card vm-info-card-xs">
-                        <span>端口</span>
-                        <strong>{{ obj.port|default:"-" }}</strong>
-                    </section>
-
-                    <section class="vm-info-card vm-info-card-xs">
-                        <span>登录密码</span>
-                        <div class="vm-copy-wrap">
-                            {% if obj.login_password %}
-                                <button
-                                    class="secondary-button vm-copy-btn"
-                                    type="button"
-                                    data-copy-text="{{ obj.login_password }}"
-                                    data-copy-label-default="复制密码"
-                                    data-copy-label-success="已复制"
-                                >
-                                    复制密码
-                                </button>
-                            {% else %}
-                                <span class="table-muted">无</span>
-                            {% endif %}
-                        </div>
-                    </section>
-
-                    <section class="vm-info-card">
-                        <span>内存 / 磁盘</span>
-                        <strong>{{ obj.memory|default:"-" }} / {{ obj.disk|default:"-" }}</strong>
-                    </section>
-
-                    <section class="vm-info-card vm-info-card-xs">
-                        <span>剩余可开</span>
-                        <strong>{{ obj.remaining_capacity|default:"-" }}</strong>
-                    </section>
-
-                    <section class="vm-info-card">
-                        <span>部门</span>
-                        <strong>{{ obj.department|default:"-" }}</strong>
-                    </section>
-
-                    <section class="vm-info-card vm-info-card-lg">
-                        <span>用途</span>
-                        <strong>{{ obj.purpose|default:"-" }}</strong>
-                    </section>
-
-                    <section class="vm-action-card">
-                        {% if perms.assets.change_physicalhost %}
-                            <a class="text-link vm-edit-link" href="{% url 'assets:host-edit' obj.pk %}">编辑详情</a>
-                        {% else %}
-                            <span class="table-muted">仅查看</span>
-                        {% endif %}
-                    </section>
-                </article>
-            {% empty %}
-                <div class="empty-inline empty-inline-v4">
-                    <strong>暂无数据</strong>
-                    <span>当前没有符合条件的物理机记录。</span>
-                </div>
-            {% endfor %}
-        </div>
-    </div>
+    {% include "assets/partials/asset_table.html" with vm=False %}
 
     {% if is_paginated %}
         <nav class="list-pagination-v4" aria-label="分页导航">

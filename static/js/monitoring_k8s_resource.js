@@ -36,7 +36,6 @@
     var nodeCountNode = document.getElementById("k8smon-node-count");
 
     var trendTitleNode = document.getElementById("k8smon-trend-title");
-    var trendSubtitleNode = document.getElementById("k8smon-trend-subtitle");
     var trendCanvas = document.getElementById("k8smon-trend-canvas");
     var trendChartWrapNode = trendCanvas ? trendCanvas.parentElement : null;
     var trendTooltipNode = document.getElementById("k8smon-trend-tooltip");
@@ -233,13 +232,25 @@
         return sorted;
     }
 
+    function renderCapacity(key, used, total) {
+        var rate = document.getElementById("cluster-" + key + "-rate");
+        var bar = document.getElementById("cluster-" + key + "-bar");
+        var percent = used != null && used !== "" && total > 0 ? Number(used) / Number(total) * 100 : NaN;
+        var valid = Number.isFinite(percent) && percent >= 0;
+        rate.textContent = valid ? percent.toFixed(1) + "%" : "--";
+        bar.hidden = !valid;
+        bar.value = valid ? Math.min(100, percent) : 0;
+    }
+
     function renderSummary(summary) {
         var cluster = summary && summary.cluster ? summary.cluster : {};
+        renderCapacity("cpu", summary.used_cpu_total, cluster.k8s_total_cpu);
+        renderCapacity("mem", summary.used_mem_total, cluster.k8s_total_mem);
         if (totalCpuNode) {
-            totalCpuNode.textContent = formatNumber(cluster.k8s_total_cpu, 0);
+            totalCpuNode.textContent = cluster.k8s_total_cpu == null ? "--" : formatNumber(cluster.k8s_total_cpu, 0);
         }
         if (totalMemNode) {
-            totalMemNode.textContent = formatNumber(cluster.k8s_total_mem, 0);
+            totalMemNode.textContent = cluster.k8s_total_mem == null ? "--" : formatNumber(cluster.k8s_total_mem, 0);
         }
         if (totalNodesNode) {
             totalNodesNode.textContent = formatNumber(cluster.node_number, 0);
@@ -251,10 +262,10 @@
             totalPodsNode.textContent = formatNumber(cluster.pod_number, 0);
         }
         if (usedCpuTotalNode) {
-            usedCpuTotalNode.textContent = formatNumber(summary.used_cpu_total, 2);
+            usedCpuTotalNode.textContent = summary.used_cpu_total == null ? "--" : formatNumber(summary.used_cpu_total, 2);
         }
         if (usedMemTotalNode) {
-            usedMemTotalNode.textContent = formatNumber(summary.used_mem_total, 2);
+            usedMemTotalNode.textContent = summary.used_mem_total == null ? "--" : formatNumber(summary.used_mem_total, 2);
         }
         if (updatedAtNode) {
             updatedAtNode.textContent = formatTextTime(summary.updated_at);
@@ -438,13 +449,11 @@
             return;
         }
 
-        var width = Math.max(trendCanvas.clientWidth || 360, 360);
-        var height = 250;
+        var width = trendCanvas.clientWidth || 360;
+        var height = trendCanvas.clientHeight || 250;
         var dpr = window.devicePixelRatio || 1;
         trendCanvas.width = Math.round(width * dpr);
         trendCanvas.height = Math.round(height * dpr);
-        trendCanvas.style.width = width + "px";
-        trendCanvas.style.height = height + "px";
 
         var ctx = trendCanvas.getContext("2d");
         if (!ctx) {
@@ -523,7 +532,7 @@
             return String(Math.round(value));
         }
 
-        ctx.strokeStyle = "#d8e3f0";
+        ctx.strokeStyle = document.documentElement.dataset.theme === "dark" ? "#33445a" : "#d8e3f0";
         ctx.lineWidth = 1;
         for (var i = 0; i <= 4; i += 1) {
             var y = model.padding.top + (model.plotH * i) / 4;
@@ -531,7 +540,7 @@
             ctx.moveTo(model.padding.left, y);
             ctx.lineTo(model.width - model.padding.right, y);
             ctx.stroke();
-            ctx.fillStyle = "#7b90ab";
+            ctx.fillStyle = document.documentElement.dataset.theme === "dark" ? "#abbcd1" : "#7b90ab";
             ctx.font = "12px sans-serif";
             var yValue = model.yMax - (model.yRange * i) / 4;
             ctx.fillText(formatAxisValue(yValue), 8, y + 4);
@@ -560,8 +569,11 @@
             }
         }
 
-        drawSeries(model.cpuSeries, "#d97706");
-        drawSeries(model.memSeries, "#dc2626");
+        var palette = getComputedStyle(page);
+        var cpuColor = palette.getPropertyValue("--cpu").trim();
+        var memColor = palette.getPropertyValue("--mem").trim();
+        drawSeries(model.cpuSeries, cpuColor);
+        drawSeries(model.memSeries, memColor);
 
         if (state.hoverIndex >= 0 && state.hoverIndex < model.labels.length) {
             var hoverX = chartXForIndex(model, state.hoverIndex);
@@ -574,14 +586,14 @@
 
             var cpuY = chartYForValue(model, model.cpuSeries[state.hoverIndex]);
             if (cpuY !== null) {
-                ctx.fillStyle = "#d97706";
+                ctx.fillStyle = cpuColor;
                 ctx.beginPath();
                 ctx.arc(hoverX, cpuY, 3.5, 0, Math.PI * 2);
                 ctx.fill();
             }
             var memY = chartYForValue(model, model.memSeries[state.hoverIndex]);
             if (memY !== null) {
-                ctx.fillStyle = "#dc2626";
+                ctx.fillStyle = memColor;
                 ctx.beginPath();
                 ctx.arc(hoverX, memY, 3.5, 0, Math.PI * 2);
                 ctx.fill();
@@ -606,7 +618,7 @@
             ctx.restore();
 
             if (previewCpuY !== null) {
-                ctx.strokeStyle = "#d97706";
+                ctx.strokeStyle = cpuColor;
                 ctx.lineWidth = 2;
                 ctx.fillStyle = "#ffffff";
                 ctx.beginPath();
@@ -615,7 +627,7 @@
                 ctx.stroke();
             }
             if (previewMemY !== null) {
-                ctx.strokeStyle = "#dc2626";
+                ctx.strokeStyle = memColor;
                 ctx.lineWidth = 2;
                 ctx.fillStyle = "#ffffff";
                 ctx.beginPath();
@@ -625,9 +637,9 @@
             }
         }
 
-        ctx.fillStyle = "#637a95";
+        ctx.fillStyle = document.documentElement.dataset.theme === "dark" ? "#abbcd1" : "#637a95";
         ctx.font = "12px sans-serif";
-        var xLabelIndexes = [0, Math.floor((model.labels.length - 1) / 2), model.labels.length - 1];
+        var xLabelIndexes = width < 340 ? [0, model.labels.length - 1] : [0, Math.floor((model.labels.length - 1) / 2), model.labels.length - 1];
         var printed = {};
         xLabelIndexes.forEach(function (idx) {
             if (idx < 0 || idx >= model.labels.length || printed[idx]) {
@@ -649,10 +661,7 @@
         hideTrendTooltip();
         var namespace = String(trend.namespace || state.selectedNamespace || "");
         if (trendTitleNode) {
-            trendTitleNode.textContent = namespace ? ("命名空间趋势 - " + namespace) : "命名空间趋势";
-        }
-        if (trendSubtitleNode) {
-            trendSubtitleNode.textContent = "时间范围: 近 " + String(trend.hours || defaultTrendHours || 24) + " 小时";
+            trendTitleNode.textContent = namespace ? ("资源趋势 · " + namespace) : "命名空间趋势";
         }
         drawTrend(trend);
         state.aiSignature = "";
@@ -905,7 +914,7 @@
         var cpuNumSeries = Array.isArray(trend.series && trend.series.cpu_num) ? trend.series.cpu_num : [];
         var memNumSeries = Array.isArray(trend.series && trend.series.mem_num) ? trend.series.mem_num : [];
 
-        var hasData = labels.length && (cpuPerSeries.length || memPerSeries.length);
+        var hasData = labels.length && (cpuPerSeries.some(Number.isFinite) || memPerSeries.some(Number.isFinite));
         if (nodeTrendEmptyNode) {
             nodeTrendEmptyNode.hidden = !!hasData;
         }
@@ -922,13 +931,14 @@
             return;
         }
 
-        var width = Math.max(nodeTrendCanvas.clientWidth || 520, 520);
-        var height = 320;
+        var width = nodeTrendCanvas.clientWidth || 520;
+        var height = nodeTrendCanvas.clientHeight || 250;
+        var palette = getComputedStyle(nodeModal);
+        var cpuColor = palette.getPropertyValue("--cpu").trim();
+        var memColor = palette.getPropertyValue("--mem").trim();
         var dpr = window.devicePixelRatio || 1;
         nodeTrendCanvas.width = Math.round(width * dpr);
         nodeTrendCanvas.height = Math.round(height * dpr);
-        nodeTrendCanvas.style.width = width + "px";
-        nodeTrendCanvas.style.height = height + "px";
 
         var ctx = nodeTrendCanvas.getContext("2d");
         if (!ctx) {
@@ -937,7 +947,7 @@
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx.clearRect(0, 0, width, height);
 
-        var padding = { left: 46, right: 16, top: 16, bottom: 58 };
+        var padding = { left: 46, right: 16, top: 16, bottom: 32 };
         var plotW = width - padding.left - padding.right;
         var plotH = height - padding.top - padding.bottom;
         var numericValues = cpuPerSeries.concat(memPerSeries).map(function (value) {
@@ -947,30 +957,10 @@
         });
         var minValue = 0;
         var maxValue = 100;
-        if (numericValues.length) {
-            var sortedValues = numericValues.slice().sort(function (a, b) {
-                return a - b;
-            });
-            var lowSeries = sortedValues[0];
-            var highSeries = sortedValues[sortedValues.length - 1];
-            if (sortedValues.length >= 20) {
-                var lowIndex = Math.floor((sortedValues.length - 1) * 0.03);
-                var highIndex = Math.ceil((sortedValues.length - 1) * 0.97);
-                lowSeries = sortedValues[Math.max(0, Math.min(lowIndex, sortedValues.length - 1))];
-                highSeries = sortedValues[Math.max(0, Math.min(highIndex, sortedValues.length - 1))];
-            }
-            var rangeSeries = Math.max(highSeries - lowSeries, 0.08);
-            var pad = Math.max(rangeSeries * 0.18, highSeries <= 2 ? 0.05 : 0.15);
-            minValue = Math.max(0, lowSeries - pad);
-            maxValue = highSeries + pad;
-        }
-        if (maxValue <= minValue) {
-            maxValue = minValue + 0.1;
-        }
-        if (minValue < (maxValue - minValue) * 0.12) {
-            minValue = 0;
-        }
-        var yRange = Math.max(maxValue - minValue, 0.08);
+        numericValues.forEach(function (value) {
+            maxValue = Math.max(maxValue, Math.ceil(value / 20) * 20);
+        });
+        var yRange = maxValue;
 
         var model = {
             labels: labels,
@@ -998,17 +988,7 @@
             state.nodeTrendPreviewX = model.width;
         }
 
-        function formatAxisValue(value) {
-            if (model.yRange <= 1) {
-                return value.toFixed(2);
-            }
-            if (model.yRange <= 4) {
-                return value.toFixed(1);
-            }
-            return String(Math.round(value));
-        }
-
-        ctx.strokeStyle = "#d8e3f0";
+        ctx.strokeStyle = palette.getPropertyValue("--line").trim();
         ctx.lineWidth = 1;
         for (var i = 0; i <= 4; i += 1) {
             var y = model.padding.top + (model.plotH * i) / 4;
@@ -1016,10 +996,10 @@
             ctx.moveTo(model.padding.left, y);
             ctx.lineTo(model.width - model.padding.right, y);
             ctx.stroke();
-            ctx.fillStyle = "#7b90ab";
+            ctx.fillStyle = document.documentElement.dataset.theme === "dark" ? "#b6b6b6" : "#62718a";
             ctx.font = "12px sans-serif";
             var yValue = model.yMax - (model.yRange * i) / 4;
-            ctx.fillText(formatAxisValue(yValue), 8, y + 4);
+            ctx.fillText(Math.round(yValue) + "%", 2, y + 4);
         }
 
         function drawSeries(values, color) {
@@ -1030,6 +1010,7 @@
             for (var idx = 0; idx < model.labels.length; idx += 1) {
                 var y = chartYForValue(model, values[idx]);
                 if (y === null) {
+                    started = false;
                     continue;
                 }
                 var x = chartXForIndex(model, idx);
@@ -1040,13 +1021,17 @@
                     ctx.lineTo(x, y);
                 }
             }
-            if (started) {
-                ctx.stroke();
+            ctx.stroke();
+            if (model.labels.length === 1 && started) {
+                ctx.beginPath();
+                ctx.arc(x, y, 3, 0, Math.PI * 2);
+                ctx.fillStyle = color;
+                ctx.fill();
             }
         }
 
-        drawSeries(model.cpuPerSeries, "#d97706");
-        drawSeries(model.memPerSeries, "#dc2626");
+        drawSeries(model.cpuPerSeries, cpuColor);
+        drawSeries(model.memPerSeries, memColor);
 
         if (state.nodeTrendHoverIndex >= 0 && state.nodeTrendHoverIndex < model.labels.length) {
             var selectedX = chartXForIndex(model, state.nodeTrendHoverIndex);
@@ -1067,7 +1052,7 @@
 
             var cpuY = chartYForValue(model, model.cpuPerSeries[state.nodeTrendHoverIndex]);
             if (cpuY !== null) {
-                ctx.fillStyle = "#d97706";
+                ctx.fillStyle = cpuColor;
                 ctx.beginPath();
                 ctx.arc(selectedX, cpuY, 5, 0, Math.PI * 2);
                 ctx.fill();
@@ -1078,7 +1063,7 @@
             }
             var memY = chartYForValue(model, model.memPerSeries[state.nodeTrendHoverIndex]);
             if (memY !== null) {
-                ctx.fillStyle = "#dc2626";
+                ctx.fillStyle = memColor;
                 ctx.beginPath();
                 ctx.arc(selectedX, memY, 5, 0, Math.PI * 2);
                 ctx.fill();
@@ -1107,7 +1092,7 @@
             var previewCpuY = chartYForValue(model, model.cpuPerSeries[state.nodeTrendPreviewIndex]);
             var previewMemY = chartYForValue(model, model.memPerSeries[state.nodeTrendPreviewIndex]);
             if (previewCpuY !== null) {
-                ctx.strokeStyle = "#d97706";
+                ctx.strokeStyle = cpuColor;
                 ctx.lineWidth = 2;
                 ctx.fillStyle = "#ffffff";
                 ctx.beginPath();
@@ -1116,7 +1101,7 @@
                 ctx.stroke();
             }
             if (previewMemY !== null) {
-                ctx.strokeStyle = "#dc2626";
+                ctx.strokeStyle = memColor;
                 ctx.lineWidth = 2;
                 ctx.fillStyle = "#ffffff";
                 ctx.beginPath();
@@ -1126,9 +1111,9 @@
             }
         }
 
-        ctx.fillStyle = "#637a95";
+        ctx.fillStyle = document.documentElement.dataset.theme === "dark" ? "#b6b6b6" : "#637a95";
         ctx.font = "12px sans-serif";
-        var xLabelIndexes = [0, Math.floor((model.labels.length - 1) / 2), model.labels.length - 1];
+        var xLabelIndexes = width < 520 || model.labels.length < 5 ? [0, model.labels.length - 1] : [0, Math.floor((model.labels.length - 1) / 2), model.labels.length - 1];
         var printed = {};
         xLabelIndexes.forEach(function (idx) {
             if (idx < 0 || idx >= model.labels.length || printed[idx]) {
@@ -1142,7 +1127,31 @@
         });
     }
 
+    var nodeRequestId = 0;
+    var nodeOpener;
+    function updateNodeStats(trend) {
+        var labels = trend.timestamps || [];
+        nodeModal.querySelectorAll("[data-node-stat]").forEach(function (stat) {
+            var values = (trend.series || {})[stat.dataset.nodeStat] || [];
+            var points = values.filter(Number.isFinite);
+            var latest = values[labels.length - 1];
+            stat.querySelector("strong").textContent = Number.isFinite(latest) ? latest.toFixed(2) + "%" : "—";
+            stat.querySelector("small").textContent = "峰值 " + (points.length ? Math.max.apply(null, points).toFixed(2) + "%" : "—");
+        });
+    }
+
     function renderNodeTrend(trend, autoAnalyze) {
+        var labels = trend.timestamps || [];
+        trend.series = trend.series || {};
+        ["cpu_per", "mem_per", "cpu_num", "mem_num"].forEach(function (key) {
+            var values = trend.series[key] || [];
+            trend.series[key] = labels.map(function (_, index) {
+                var value = values[index];
+                return value == null || value === "" ? undefined : toNumber(value) ?? undefined;
+            });
+        });
+        updateNodeStats(trend);
+        nodeTrendEmptyNode.textContent = "所选时间范围内暂无数据";
         state.nodeTrendData = trend;
         state.nodeTrendHoverIndex = -1;
         state.nodeTrendPreviewIndex = -1;
@@ -1150,17 +1159,17 @@
         hideNodeTrendTooltip();
         var nodeIp = String(trend.node_ip || state.selectedNodeIp || "");
         if (nodeModalTitleNode) {
-            nodeModalTitleNode.textContent = nodeIp ? ("节点趋势 - " + nodeIp) : "节点趋势";
+            nodeModalTitleNode.textContent = nodeIp ? ("节点趋势 · " + nodeIp) : "节点趋势";
         }
         if (nodeModalSubtitleNode) {
-            nodeModalSubtitleNode.textContent = "时间范围: 近 " + String(trend.hours || defaultTrendHours || 24) + " 小时";
+            nodeModalSubtitleNode.textContent = labels.length ? "最新采样 " + labels[labels.length - 1] : "暂无采样";
         }
         drawNodeTrend(trend);
         state.nodeAiSignature = "";
         stopNodeAutoAiAnalysis();
         resetAiStreaming("node");
         if (nodeAiResultNode) {
-            var hasPoints = Array.isArray(trend.timestamps) && trend.timestamps.length > 0;
+            var hasPoints = !!state.nodeTrendChartModel;
             if (!nodeAiStreamUrlTemplate) {
                 setNodeAiResult("AI分析接口未配置，请先设置 MONITORING_AI 配置。", false);
             } else if (!hasPoints) {
@@ -1191,10 +1200,10 @@
         var label = String(model.labels[index] || "--");
         nodeTrendTooltipNode.innerHTML =
             "<div><strong>" + escapeHtml(label) + "</strong></div>" +
-            "<div>CPU已用: " + (cpuNum === null ? "--" : cpuNum.toFixed(2) + " 核") + "</div>" +
-            "<div>CPU%: " + (cpuPer === null ? "--" : cpuPer.toFixed(2) + "%") + "</div>" +
-            "<div>内存已用: " + (memNum === null ? "--" : memNum.toFixed(2) + " GB") + "</div>" +
-            "<div>内存%: " + (memPer === null ? "--" : memPer.toFixed(2) + "%") + "</div>";
+            "<div><b>CPU</b><span>" + (cpuPer === null ? "—" : cpuPer.toFixed(2) + "%") +
+            " · " + (cpuNum === null ? "—" : cpuNum.toFixed(2) + " 核") + "</span></div>" +
+            "<div><b>内存</b><span>" + (memPer === null ? "—" : memPer.toFixed(2) + "%") +
+            " · " + (memNum === null ? "—" : memNum.toFixed(2) + " GB") + "</span></div>";
         nodeTrendTooltipNode.hidden = false;
 
         var wrapWidth = nodeTrendChartWrapNode ? nodeTrendChartWrapNode.clientWidth : model.width;
@@ -1229,10 +1238,13 @@
         state.selectedNodeIp = String(nodeIp || "");
         state.nodeAiSignature = "";
         stopNodeAutoAiAnalysis();
+        nodeOpener = document.activeElement;
         nodeModal.hidden = false;
+        nodeModal.querySelector('[role="dialog"]').scrollTop = 0;
+        nodeTrendHoursInput.focus({preventScroll: true});
         document.body.classList.add("modal-open");
         if (nodeModalTitleNode) {
-            nodeModalTitleNode.textContent = "节点趋势 - " + state.selectedNodeIp;
+            nodeModalTitleNode.textContent = "节点趋势 · " + state.selectedNodeIp;
         }
         if (nodeModalSubtitleNode) {
             nodeModalSubtitleNode.textContent = "正在加载节点趋势数据...";
@@ -1264,7 +1276,10 @@
             return;
         }
         state.nodeModalOpen = false;
+        nodeRequestId++;
+        state.nodeTrendData = null;
         nodeModal.hidden = true;
+        if (nodeOpener && nodeOpener.isConnected) nodeOpener.focus({preventScroll: true});
         document.body.classList.remove("modal-open");
         state.nodeTrendHoverIndex = -1;
         state.nodeTrendPreviewIndex = -1;
@@ -1280,23 +1295,26 @@
             return Promise.resolve();
         }
         var hours = Number(nodeTrendHoursInput && nodeTrendHoursInput.value ? nodeTrendHoursInput.value : defaultTrendHours || 24);
+        var requestId = ++nodeRequestId;
+        stopNodeAutoAiAnalysis();
+        state.nodeTrendData = null;
+        updateNodeStats({});
+        drawNodeTrend({});
+        nodeTrendEmptyNode.textContent = "正在加载趋势…";
+        nodeModalSubtitleNode.textContent = "正在获取采样数据…";
+        setNodeAiResult("等待趋势数据…", true);
         var url = buildNodeTrendUrl(nodeIp);
         url.searchParams.set("hours", String(hours));
         return requestJson(url.pathname + url.search)
             .then(function (payload) {
+                if (requestId !== nodeRequestId) return;
                 renderNodeTrend(payload.trend || {}, !!autoAnalyze);
             })
             .catch(function (error) {
-                if (!silent) {
-                    setNotice("warning", error.message || "节点趋势加载失败");
-                }
-                renderNodeTrend({
-                    node_ip: nodeIp,
-                    hours: hours,
-                    timestamps: [],
-                    series: { cpu_num: [], cpu_per: [], mem_num: [], mem_per: [] },
-                    last_point: {},
-                }, false);
+                if (requestId !== nodeRequestId) return;
+                nodeModalSubtitleNode.textContent = "采样数据未更新";
+                nodeTrendEmptyNode.textContent = "趋势加载失败，请切换时间范围或重新打开";
+                setNodeAiResult("趋势数据不可用，暂时无法分析。", false);
             });
     }
 
@@ -1749,6 +1767,10 @@
                 }
             })
             .catch(function (error) {
+                page.querySelectorAll(".ops-skeleton").forEach(function (node) {
+                    node.className = "empty-inline";
+                    node.textContent = "未能加载数据，请刷新重试";
+                });
                 setNotice("error", error.message || "K8S监控刷新失败", 5000);
             });
     }
@@ -1759,7 +1781,12 @@
 
     if (refreshBtn) {
         refreshBtn.addEventListener("click", function () {
-            refreshAll(true);
+            refreshBtn.disabled = true;
+            refreshBtn.setAttribute("aria-busy", "true");
+            refreshAll(true).finally(function () {
+                refreshBtn.disabled = false;
+                refreshBtn.removeAttribute("aria-busy");
+            });
         });
     }
 
@@ -2006,7 +2033,7 @@
         setNodeAiResult("打开节点后自动开始分析。", false);
     }
 
-    window.addEventListener("resize", function () {
+    function redrawCharts() {
         if (state.trendData) {
             hideTrendTooltip();
             drawTrend(state.trendData);
@@ -2015,12 +2042,24 @@
             hideNodeTrendTooltip();
             drawNodeTrend(state.nodeTrendData);
         }
-    });
+    }
+    window.addEventListener("resize", redrawCharts);
+    window.addEventListener("itsm:themechange", redrawCharts);
     window.addEventListener("beforeunload", function () {
         stopAutoAiAnalysis();
         stopNodeAutoAiAnalysis();
     });
     window.addEventListener("keydown", function (event) {
+        if (event.key === "Tab" && state.nodeModalOpen) {
+            var close = nodeModal.querySelector(".node-close");
+            if (event.shiftKey && document.activeElement === nodeTrendHoursInput) {
+                event.preventDefault();
+                close.focus();
+            } else if (!event.shiftKey && document.activeElement === close) {
+                event.preventDefault();
+                nodeTrendHoursInput.focus();
+            }
+        }
         if (event.key === "Escape" && state.nodeModalOpen) {
             closeNodeModal();
         }

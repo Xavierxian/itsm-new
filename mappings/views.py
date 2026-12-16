@@ -1,10 +1,16 @@
 ﻿from django.contrib import messages
 from django.core.exceptions import PermissionDenied
-from django.db import connection
+from django.core import signing
+from uuid import uuid4
+from core.cache_helpers import cache_add
+from mappings.services.h3c_nat_apply import H3CResultUnknown
 from django.db.models import Count, Q
 from django.shortcuts import redirect
-from django.urls import reverse_lazy
+from django.urls import reverse, reverse_lazy
+from django.contrib.auth.mixins import LoginRequiredMixin, PermissionRequiredMixin
+from django.views import View
 
+from core.locks import cache_lock
 from core.views import ManagedCreateView, ManagedUpdateView, SearchableListView
 from logs.utils import log_operation, log_resource_change_by_type
 from mappings.forms import PortMappingForm
@@ -41,12 +47,43 @@ def _fallback_port_mapping_resource_id(payload):
     return f"rule:{payload.get('public_ip')}:{payload.get('public_port')}->{payload.get('private_ip')}:{payload.get('private_port')}"
 
 
+def _port_url(name, params):
+    url = reverse(f"mappings:{name}")
+    query = params.copy()
+    for key in list(query):
+        if key not in {"q", "interface", "page", "per_page"}:
+            del query[key]
+    return f"{url}?{query.urlencode()}" if query else url
+
+
+class PortMappingSyncView(LoginRequiredMixin, PermissionRequiredMixin, View):
+    http_method_names = ["post"]
+    permission_required = ("mappings.view_portmapping", "mappings.change_portmapping")
+
+    def post(self, request, *args, **kwargs):
+        if request.POST.get("_action") != "sync":
+            raise PermissionDenied
+        request._audit_action = "sync"
+        with cache_lock("manual_h3c_nat_sync", timeout=600) as acquired:
+            if not acquired:
+                request._audit_failed = True
+                messages.warning(request, "同步正在进行或暂时无法获取同步锁，请稍后刷新。")
+            else:
+                try:
+                    result = sync_h3c_nat_mappings()
+                except H3CNatSyncError as exc:
+                    request._audit_failed = True
+                    messages.warning(request, f"H3C 同步失败：{exc}")
+                else:
+                    messages.success(request, f"H3C 同步完成，共 {result['total']} 条映射。")
+        return redirect(_port_url("port-list", request.GET))
+
 class PortMappingListView(SearchableListView):
     model = PortMapping
     permission_required = "mappings.view_portmapping"
     page_title = "端口映射"
     page_description = "展示 NAT 端口映射规则（公网到内网）。"
-    search_fields = ["interface", "protocol", "public_ip", "private_ip", "private_port"]
+    search_fields = PORT_MAPPING_CHANGED_FIELDS
     columns = [
         ("网络接口", "interface"),
         ("协议", "protocol"),
@@ -62,24 +99,25 @@ class PortMappingListView(SearchableListView):
 
     def _base_queryset(self):
         if not hasattr(self, "_base_queryset_cache"):
-            self._sync_from_h3c_if_requested()
             self._base_queryset_cache = super().get_queryset()
         return self._base_queryset_cache
 
-    def _sync_force_requested(self):
-        return self.request.GET.get("sync", "").strip().lower() in {"1", "true", "yes", "on"}
+    def get(self, request, *args, **kwargs):
+        if "sync" in request.GET or "_action" in request.GET:
+            return redirect(_port_url("port-list", request.GET))
+        return super().get(request, *args, **kwargs)
 
-    def _sync_from_h3c_if_requested(self):
-        if not self._sync_force_requested():
-            return
-
-        try:
-            result = sync_h3c_nat_mappings()
-        except H3CNatSyncError as exc:
-            messages.warning(self.request, f"H3C 同步失败，当前展示数据库缓存数据：{exc}")
-            return
-
-        messages.success(self.request, f"H3C 同步完成：{result['total']} 条映射。")
+    def get_search_filter(self, query):
+        if query.isdecimal():
+            return Q(public_port=query) | Q(private_port=query)
+        ip, sep, port = query.partition(":")
+        if sep and ip.strip() and port.strip().isdecimal():
+            return Q(public_ip=ip.strip(), public_port=port.strip()) | Q(
+                private_ip=ip.strip(), private_port=port.strip()
+            )
+        if query.count(".") == 3 and all(part.isdecimal() for part in query.split(".")):
+            return Q(public_ip=query) | Q(private_ip=query)
+        return super().get_search_filter(query)
 
     def get_queryset(self):
         queryset = self._base_queryset()
@@ -93,11 +131,9 @@ class PortMappingListView(SearchableListView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         active_interface_filter = (self.request.GET.get("interface", "").strip()).casefold()
-        params = self.request.GET.copy()
-        params["sync"] = "1"
-        query = params.urlencode()
-        context["sync_url"] = f"{self.request.path}?{query}" if query else f"{self.request.path}?sync=1"
-        context["sync_label"] = "手动同步"
+        context["can_sync_ports"] = self.request.user.has_perm("mappings.change_portmapping")
+        context["port_sync_url"] = _port_url("port-sync", self.request.GET)
+        context["search_placeholder"] = "搜索公网或内网 IP、端口、IP:端口"
         accent_cycle = ["is-primary", "is-success", "is-warning"]
         base_queryset = self._base_queryset()
         total_count = base_queryset.count()
@@ -133,7 +169,19 @@ class PortMappingListView(SearchableListView):
         return context
 
 
-class PortMappingCreateView(ManagedCreateView):
+class PortMappingWriteMixin:
+    def post(self, request, *args, **kwargs):
+        with cache_lock("manual_h3c_nat_sync", timeout=600) as acquired:
+            if not acquired:
+                request._audit_failed = True
+                messages.warning(request, "正在同步或变更端口映射，暂未提交，请稍后刷新。")
+                return redirect(self.get_success_url())
+            if request.POST.get("_action") == "delete" and hasattr(self, "_delete_mapping"):
+                return self._delete_mapping(request)
+            return super().post(request, *args, **kwargs)
+
+
+class PortMappingCreateView(PortMappingWriteMixin, ManagedCreateView):
     model = PortMapping
     form_class = PortMappingForm
     permission_required = "mappings.add_portmapping"
@@ -195,17 +243,12 @@ class PortMappingCreateView(ManagedCreateView):
         return redirect(self.get_success_url())
 
 
-class PortMappingUpdateView(ManagedUpdateView):
+class PortMappingUpdateView(PortMappingWriteMixin, ManagedUpdateView):
     model = PortMapping
     form_class = PortMappingForm
     permission_required = "mappings.change_portmapping"
     page_title = "编辑端口映射"
     success_url = reverse_lazy("mappings:port-list")
-
-    def post(self, request, *args, **kwargs):
-        if request.POST.get("_action") == "delete":
-            return self._delete_mapping(request)
-        return super().post(request, *args, **kwargs)
 
     def _mapping_payload_from_instance(self, obj):
         return {
@@ -253,6 +296,10 @@ class PortMappingUpdateView(ManagedUpdateView):
 
         try:
             apply_h3c_nat_mapping(**new_payload)
+        except H3CResultUnknown as exc:
+            self.request._audit_failed = True
+            form.add_error(None, f"旧规则已撤销，新规则结果不明，未自动回滚。{exc}")
+            return self.form_invalid(form)
         except H3CNatApplyError as exc:
             rollback_error = ""
             try:
@@ -287,7 +334,7 @@ class PortMappingUpdateView(ManagedUpdateView):
             action="update",
             target=old_obj,
             request=self.request,
-            result="success",
+            result="warning" if sync_warning else "success",
         )
         log_resource_change_by_type(
             resource_type=PortMapping._meta.label,
@@ -307,40 +354,32 @@ class PortMappingUpdateView(ManagedUpdateView):
         if not request.user.has_perm("mappings.delete_portmapping"):
             raise PermissionDenied
 
-        target = self.get_object()
-        old_payload = self._mapping_payload_from_instance(target)
+        request._audit_action = "delete"
+        target = PortMapping.objects.filter(pk=self.kwargs["pk"]).first()
+        try:
+            ticket = signing.loads(request.POST.get("undo_ticket", ""), salt="port.undo", max_age=1800)
+        except signing.BadSignature:
+            ticket = None
+        if (not target or not ticket or ticket["user"] != request.user.pk or ticket["pk"] != target.pk
+                or ticket["rule"] != self._mapping_payload_from_instance(target)
+                or not cache_add("port.undo:" + ticket["nonce"], True, timeout=1800)):
+            request._audit_failed = True
+            messages.warning(request, "记录已变化、确认已过期或请求已提交，请刷新列表后核对。")
+            return redirect(self.get_success_url())
+
+        old_payload = ticket["rule"]
         try:
             remove_h3c_nat_mapping(**old_payload)
-        except H3CNatApplyError as exc:
-            log_operation(
-                user=request.user,
-                module=self.model._meta.app_label,
-                action="delete",
-                target=target,
-                request=request,
-                result="failed",
-            )
-            messages.error(request, f"H3C undo 失败：{exc}")
-            return redirect(request.path)
+            sync_h3c_nat_mappings(expected_removed=old_payload)
+        except (H3CNatApplyError, H3CNatSyncError) as exc:
+            request._audit_failed = True
+            log_operation(user=request.user, module=self.model._meta.app_label, action="delete",
+                          target=target, request=request, result="failed")
+            messages.error(request, f"撤销未确认，本地记录已保留。{exc} 请先核对设备并手动同步。")
+            return redirect(self.get_success_url())
 
-        sync_warning = ""
-        try:
-            sync_h3c_nat_mappings()
-        except H3CNatSyncError as exc:
-            sync_warning = str(exc)
-            table_name = connection.ops.quote_name(PortMapping._meta.db_table)
-            pk_name = connection.ops.quote_name(PortMapping._meta.pk.column)
-            with connection.cursor() as cursor:
-                cursor.execute(f"DELETE FROM {table_name} WHERE {pk_name} = %s", [target.pk])
-
-        log_operation(
-            user=request.user,
-            module=self.model._meta.app_label,
-            action="delete",
-            target=target,
-            request=request,
-            result="success",
-        )
+        log_operation(user=request.user, module=self.model._meta.app_label, action="delete",
+                      target=target, request=request, result="success")
         log_resource_change_by_type(
             resource_type=PortMapping._meta.label,
             resource_id=str(target.pk),
@@ -349,21 +388,29 @@ class PortMappingUpdateView(ManagedUpdateView):
             after_snapshot={},
             changed_fields=list(PORT_MAPPING_CHANGED_FIELDS),
         )
-        if sync_warning:
-            messages.warning(request, f"端口映射已在 H3C 撤销并从本地删除，但回拉同步失败：{sync_warning}")
-        else:
-            messages.success(request, "端口映射已撤销（undo）并同步完成。")
+        messages.success(request, "端口映射已撤销，已回拉核验并同步。")
         return redirect(self.get_success_url())
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context["show_delete_button"] = self.request.user.has_perm("mappings.delete_portmapping")
         context["delete_label"] = "删除（Undo）"
-        context["delete_confirm_text"] = "确认撤销并删除这条端口映射吗？"
+        if context["show_delete_button"]:
+            original = self.get_object() if self.request.method == "POST" else self.object
+            rule = self._mapping_payload_from_instance(original)
+            context["undo_ticket"] = signing.dumps({
+                "user": self.request.user.pk, "pk": original.pk, "rule": rule, "nonce": uuid4().hex,
+            }, salt="port.undo")
+            context["delete_confirm_text"] = (
+                f"确认从 H3C 撤销 {rule['interface']} 上的 {rule['protocol']} 映射 "
+                f"{rule['public_ip']}:{rule['public_port']} → {rule['private_ip']}:{rule['private_port']}？"
+                "此操作将中断该映射的外网访问，以原始记录为准。"
+            )
         return context
 
 
 class DomainMappingListView(SearchableListView):
+    template_name = "mappings/domain_list.html"
     model = DNSRecord
     permission_required = "mappings.view_domainmapping"
     page_title = "域名映射"

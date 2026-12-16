@@ -15,6 +15,7 @@ class Role(models.Model):
     name = models.CharField(max_length=80, unique=True, verbose_name="角色名称")
     description = models.CharField(max_length=200, blank=True, verbose_name="角色说明")
     data_scope = models.CharField(max_length=20, choices=DataScopeChoices.choices, default=DataScopeChoices.SELF, verbose_name="数据范围")
+    auto_all_permissions = models.BooleanField(default=False, editable=False)
     permissions = models.ManyToManyField(Permission, blank=True, related_name="itsm_roles", verbose_name="权限")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -62,6 +63,10 @@ class User(AbstractUser):
             self.failed_login_attempts = 0
             self.locked_until = None
         super().save(*args, **kwargs)
+
+    @property
+    def role_names(self):
+        return "、".join(role.name for role in self.roles.all()) or "未分配"
 
     @property
     def is_locked(self):

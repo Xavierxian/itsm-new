@@ -1,0 +1,38 @@
+{% extends "core/generic_form.html" %}
+{% block editor_extra %}
+<section class="edit-section user-grants">
+    <h3>个人授权</h3>
+    {% if grant_rows %}
+    <input type="hidden" name="grants_present" value="1">
+    <div class="grant-tools">
+        <p>勾选仅为此账号添加权限。取消勾选后，角色和用户组授予的权限仍然有效。</p>
+        <label><input type="search" data-grant-search placeholder="搜索模块或功能" aria-label="搜索授权模块"></label>
+    </div>
+    {% if form.direct_permissions.errors %}<div class="field-error" role="alert">{{ form.direct_permissions.errors }}</div>{% endif %}
+    <div class="grant-scroll">
+        <table aria-label="个人模块权限">
+            <thead><tr><th>模块</th><th>功能</th><th>查看</th><th>新增</th><th>编辑</th><th>删除</th></tr></thead>
+            <tbody>
+            {% for row in grant_rows %}
+                <tr data-grant-row="{{ row.group }} {{ row.label }}">
+                    <td>{{ row.group }}</td><th scope="row">{{ row.label }}</th>
+                    {% for cell in row.cells %}
+                    <td>{% if cell %}
+                        <label>
+                            <input type="checkbox" name="direct_permissions" value="{{ cell.id }}" aria-label="{{ row.label }} · {{ cell.title }}" {% if cell.checked %}checked{% endif %}>
+                            <small data-source="{{ cell.fixed }}" data-roles="{{ cell.roles }}">{{ cell.source }}</small>
+                        </label>
+                    {% else %}<span aria-label="不可分配">—</span>{% endif %}</td>
+                    {% endfor %}
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        <p data-grant-empty hidden>没有匹配的模块</p>
+    </div>
+    <p>“—”表示此处不可分配。进入列表需要查看权限，通过编辑页删除还需编辑权限。资质编辑可维护采购明细。堡垒机编辑包含重启、修改凭据和添加授权。</p>
+    {% else %}
+    <p>当前账号没有可分配的权限。请联系超级管理员，或由具备用户和角色编辑权限的管理员为其他普通账号授权。</p>
+    {% endif %}
+</section>
+{% endblock %}

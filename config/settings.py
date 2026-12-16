@@ -6,12 +6,15 @@ from urllib.parse import quote
 from celery.schedules import crontab
 import pymysql
 from dotenv import load_dotenv
+from config.db_tls import mysql_tls_options
 from django.core.exceptions import ImproperlyConfigured
 
 pymysql.install_as_MySQLdb()
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
+
+AUDIT_TRUSTED_PROXIES = tuple(ip.strip() for ip in os.getenv("AUDIT_TRUSTED_PROXIES", "").split(",") if ip.strip())
 
 RUNTIME_DIR = BASE_DIR / "runtime"
 LOG_DIR = RUNTIME_DIR / "logs"
@@ -23,7 +26,9 @@ DEBUG = os.getenv("DJANGO_DEBUG", "False").lower() == "true"
 DJANGO_ENV = os.getenv("DJANGO_ENV", "development").strip().lower() or "development"
 IS_PRODUCTION = DJANGO_ENV in {"prod", "production"}
 IS_TEST = any(arg in {"test", "pytest"} for arg in sys.argv)
-if IS_PRODUCTION and (not SECRET_KEY or SECRET_KEY == "unsafe-dev-secret-key"):
+if IS_PRODUCTION and (
+    len(SECRET_KEY) < 50 or len(set(SECRET_KEY)) < 5 or SECRET_KEY.startswith("django-insecure-")
+):
     raise ImproperlyConfigured("DJANGO_SECRET_KEY must be set to a strong value in production.")
 if IS_PRODUCTION and DEBUG:
     raise ImproperlyConfigured("DJANGO_DEBUG must be false in production.")
@@ -157,6 +162,7 @@ if os.getenv("MYSQL_DB"):
             "PORT": os.getenv("MYSQL_PORT", "3306"),
             "OPTIONS": {
                 "charset": "utf8mb4",
+                **mysql_tls_options("MYSQL"),
                 "init_command": "SET sql_mode='STRICT_TRANS_TABLES'",
             },
             "CONN_MAX_AGE": int(os.getenv("DJANGO_DB_CONN_MAX_AGE", "300")),
@@ -404,7 +410,8 @@ LOGGING = {
     },
     "formatters": {
         "standard": {
-            "format": "[{asctime}] {levelname} {name} {message}",
+            "()": "core.logging_filters.RedactingFormatter",
+            "format": "[{asctime}] {levelname} {name} [{audit_trace}] {message}",
             "style": "{",
         }
     },

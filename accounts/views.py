@@ -2,13 +2,16 @@
 from django.contrib import messages
 from django.contrib.auth import authenticate, get_user_model, login, logout, update_session_auth_hash
 from django.contrib.auth.mixins import LoginRequiredMixin
+from django.db import transaction
 from django.shortcuts import redirect
 from django.urls import reverse_lazy
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views import View
 from django.views.generic import FormView
 
 from accounts.forms import LoginForm, ProfilePasswordChangeForm, RoleForm, UserForm
+from accounts.grants import apply_grants, grant_rows, setup_grants
 from accounts.models import Role, SessionRecord
 from accounts.security import is_login_rate_limited, register_login_failure, reset_login_failures
 from core.views import ManagedCreateView, ManagedUpdateView, SearchableListView
@@ -18,21 +21,37 @@ from logs.utils import get_client_ip, log_login_attempt, log_operation, log_secu
 User = get_user_model()
 
 
-class LoginView(FormView):
+class LocalReturnMixin:
+    success_url = reverse_lazy("core:dashboard")
+
+    def get_next_url(self):
+        target = (self.request.POST.get("next") or self.request.GET.get("next") or "").strip()
+        if (target.startswith("/") and not target.startswith("//")
+                and url_has_allowed_host_and_scheme(target, allowed_hosts=set())
+                and target.split("?", 1)[0].split("#", 1)[0] != self.request.path):
+            return target
+        return ""
+
+    def get_success_url(self):
+        return self.get_next_url() or super().get_success_url()
+
+    def get_context_data(self, **kwargs):
+        return super().get_context_data(next_url=self.get_next_url(), **kwargs)
+
+
+class LoginView(LocalReturnMixin, FormView):
     template_name = "auth/login.html"
     form_class = LoginForm
-    success_url = reverse_lazy("core:dashboard")
 
     def dispatch(self, request, *args, **kwargs):
         if request.user.is_authenticated:
-            return redirect(self.success_url)
+            return redirect(self.get_success_url())
         return super().dispatch(request, *args, **kwargs)
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context["failure_limit"] = int(getattr(settings, "LOGIN_FAILURE_LIMIT", 5))
         context["lock_minutes"] = int(getattr(settings, "LOGIN_LOCK_MINUTES", 15))
-        context["next_url"] = self.request.GET.get("next", "")
         return context
 
     def _generic_failure(self, form, *, status=200, message=None):
@@ -103,6 +122,10 @@ class LoginView(FormView):
             return self._generic_failure(form, message=self._remaining_attempts_message(user.failed_login_attempts))
         return self._generic_failure(form)
 
+    def form_invalid(self, form):
+        log_login_attempt(self.request, False, username=self.request.POST.get("username", ""), failure_reason="登录表单无效")
+        return super().form_invalid(form)
+
     def form_valid(self, form):
         username = form.cleaned_data["username"]
         password = form.cleaned_data["password"]
@@ -159,43 +182,19 @@ class LoginView(FormView):
         authenticated_user.reset_login_failures()
         authenticated_user.last_login = timezone.now()
         authenticated_user.save(update_fields=["failed_login_attempts", "locked_until", "status", "last_login"])
-        session = SessionRecord.objects.create(
-            user=authenticated_user,
-            session_key=self.request.session.session_key or "",
-            ip_address=ip_address,
-            user_agent=self.request.META.get("HTTP_USER_AGENT", "")[:255],
-        )
-        self.request.session["session_record_id"] = session.pk
-        log_login_attempt(request=self.request, success=True, user=authenticated_user, username=username)
-        log_operation(
-            user=authenticated_user,
-            module="accounts",
-            action="login",
-            request=self.request,
-            result="success",
-        )
         messages.success(self.request, "欢迎回来。")
         return super().form_valid(form)
 
 class LogoutView(View):
     def post(self, request, *args, **kwargs):
-        session_id = request.session.get("session_record_id")
-        if session_id:
-            SessionRecord.objects.filter(pk=session_id).update(
-                logout_at=timezone.now(),
-                status=SessionRecord.SessionStatusChoices.LOGGED_OUT,
-            )
-        if request.user.is_authenticated:
-            log_operation(user=request.user, module="accounts", action="logout", request=request, result="success")
         logout(request)
         messages.info(request, "已安全退出。")
         return redirect("accounts:login")
 
 
-class PasswordChangeView(LoginRequiredMixin, FormView):
+class PasswordChangeView(LoginRequiredMixin, LocalReturnMixin, FormView):
     template_name = "auth/password_change.html"
     form_class = ProfilePasswordChangeForm
-    success_url = reverse_lazy("core:dashboard")
     page_title = "修改密码"
 
     def get_form_kwargs(self):
@@ -203,17 +202,14 @@ class PasswordChangeView(LoginRequiredMixin, FormView):
         kwargs["user"] = self.request.user
         return kwargs
 
-    def get_success_url(self):
-        next_url = self.request.POST.get("next") or self.request.GET.get("next")
-        if next_url and next_url != self.request.path:
-            return next_url
-        return str(self.success_url)
-
     def form_valid(self, form):
         user = form.save()
         user.password_changed_at = timezone.now()
         user.save(update_fields=["password_changed_at"])
         update_session_auth_hash(self.request, user)
+        SessionRecord.objects.filter(user=user, pk=self.request.session.get("session_record_id")).update(
+            session_key=self.request.session.session_key
+        )
         log_operation(
             user=user,
             module="accounts",
@@ -228,7 +224,6 @@ class PasswordChangeView(LoginRequiredMixin, FormView):
         context = super().get_context_data(**kwargs)
         context["page_title"] = self.page_title
         context["submit_label"] = "更新密码"
-        context["next_url"] = self.request.GET.get("next", "")
         context["password_rules_html"] = self.form_class(self.request.user).fields["new_password1"].help_text
         return context
 
@@ -238,10 +233,13 @@ class UserListView(SearchableListView):
     permission_required = "accounts.view_user"
     page_title = "用户管理"
     page_description = "管理平台登录账号、角色和状态。"
-    search_fields = ["username", "full_name", "email", "phone_number"]
-    columns = [("账号", "username"), ("姓名", "full_name"), ("邮箱", "email"), ("手机号", "phone_number"), ("状态", "get_status_display")]
+    search_fields = ["username", "full_name", "email", "phone_number", "roles__name"]
+    columns = [("账号", "username"), ("姓名", "full_name"), ("角色", "role_names"), ("邮箱", "email"), ("手机号", "phone_number"), ("状态", "get_status_display")]
     create_url_name = "accounts:user-create"
     edit_url_name = "accounts:user-edit"
+
+    def get_queryset(self):
+        return super().get_queryset().prefetch_related("roles").distinct()
 
 
 class UserCreateView(ManagedCreateView):
@@ -253,6 +251,26 @@ class UserCreateView(ManagedCreateView):
 
 
 class UserUpdateView(ManagedUpdateView):
+    template_name = "accounts/user_form.html"
+
+    def get_form(self, form_class=None):
+        form = super().get_form(form_class)
+        setup_grants(form, self.request.user)
+        return form
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        form = context["form"]
+        if "direct_permissions" in form.fields:
+            context["grant_rows"] = grant_rows(form)
+        return context
+
+    @transaction.atomic
+    def form_valid(self, form):
+        response = super().form_valid(form)
+        apply_grants(form)
+        return response
+
     model = User
     form_class = UserForm
     permission_required = "accounts.change_user"
@@ -293,6 +311,14 @@ class RoleFormContextMixin:
             group_name = app_label.replace("_", " ").title() if app_label.isascii() else app_label
             resource_name = (permission.content_type.name or permission.content_type.model or "General").strip()
             action_name = (permission.name or permission.codename or "").strip()
+
+            if (app_label, permission.codename) == ("mappings", "view_domainmapping"):
+                resource_name = "域名映射 / 域名扫描"
+                action_name = "查看域名映射和域名扫描"
+            elif app_label == "assets" and permission.content_type.model == "serviceinventoryjob":
+                action_name = {"view_serviceinventoryjob": "查看服务扫描",
+                               "change_serviceinventoryjob": "编辑服务扫描（可采集）"}.get(
+                                   permission.codename, action_name)
 
             group = groups.setdefault(
                 app_label,

@@ -99,6 +99,17 @@ class UserForm(forms.ModelForm):
 
 
 class RoleForm(forms.ModelForm):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance.auto_all_permissions:
+            self.fields["permissions"].disabled = True
+            self.initial["permissions"] = list(Permission.objects.values_list("pk", flat=True))
+
+    def clean_permissions(self):
+        if self.instance.auto_all_permissions:
+            return Permission.objects.all()
+        return self.cleaned_data["permissions"]
+
     permissions = forms.ModelMultipleChoiceField(
         queryset=Permission.objects.select_related("content_type").order_by("content_type__app_label", "codename"),
         required=False,

@@ -1,5 +1,6 @@
 from django.core.management.base import BaseCommand, CommandError
 
+from core.locks import cache_lock
 from mappings.services import H3CNatSyncError, sync_h3c_nat_mappings
 
 
@@ -25,14 +26,17 @@ class Command(BaseCommand):
             interfaces = [item.strip() for item in options["interfaces"].split(",") if item.strip()]
 
         try:
-            result = sync_h3c_nat_mappings(
-                host=options["host"],
-                port=options["port"],
-                username=options["username"],
-                password=options["password"],
-                interfaces=interfaces,
-                timeout=options["timeout"],
-            )
+            with cache_lock("manual_h3c_nat_sync", timeout=600) as acquired:
+                if not acquired:
+                    raise CommandError("端口映射正在变更或同步，请稍后重试。")
+                result = sync_h3c_nat_mappings(
+                    host=options["host"],
+                    port=options["port"],
+                    username=options["username"],
+                    password=options["password"],
+                    interfaces=interfaces,
+                    timeout=options["timeout"],
+                )
         except H3CNatSyncError as exc:
             raise CommandError(str(exc)) from exc
 

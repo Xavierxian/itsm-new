@@ -4,9 +4,9 @@
 
 ## 快速启动
 1. 创建并激活虚拟环境。
-2. 安装依赖：`pip install -r requirements.txt`
+2. 安装依赖：`python -m pip install --upgrade pip==26.3.1 && python -m pip install -r requirements.txt`
 3. 复制环境变量模板：`.env.example` -> `.env`
-4. 配置数据库与 Redis。
+4. 在 .env 中配置连接参数，生产环境要求数据库支持 TLS。按 [部署文档](docs/PRODUCTION_DEPLOYMENT.md) 配置签名密钥、字段加密密钥、数据库与 Redis。
 5. 执行迁移：`python manage.py migrate`
 6. 创建管理员：`python manage.py createsuperuser`
 7. 启动服务：`python manage.py runserver`

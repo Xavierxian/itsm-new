@@ -60,7 +60,7 @@
                 <span>{{ card.label }}</span>
             </div>
             {% if card.filter_url %}
-                <a class="summary-card-link-v4" href="{{ card.filter_url }}" aria-label="筛选 {{ card.label }}"></a>
+                <a class="summary-card-link-v4" href="{{ card.filter_url }}" aria-label="筛选 {{ card.label }}"{% if card.is_active %} aria-current="true"{% endif %}></a>
             {% endif %}
         </article>
     {% endfor %}
@@ -70,8 +70,7 @@
 <section class="surface-card surface-card-spacious subpage-panel-v2 list-panel-v4 list-panel-v4-assetsvmcards">
     <div class="list-panel-head-v4">
         <div>
-            <h3>{{ page_title }}</h3>
-            <p class="list-panel-sub-v4">共 {{ page_obj.paginator.count|default:0 }} 条记录，当前第 {{ page_obj.number|default:1 }} 页，每页 {{ current_per_page }} 条。</p>
+            <h3>资产列表 <span class="asset-count">{{ page_obj.paginator.count|default:0 }} 条</span></h3>
         </div>
         <div class="list-toolbar-v4">
             <form class="list-search-v4" method="get" data-auto-reset-search>
@@ -88,84 +87,7 @@
         </div>
     </div>
 
-    <div class="vm-card-scroll">
-        <div class="vm-card-list">
-            {% for obj in object_list %}
-                <article class="vm-card-row">
-                    <section class="vm-main-card">
-                        <strong class="vm-main-ip">{{ obj.vm_ip|default:"-" }}</strong>
-                        <span class="vm-main-host">{{ obj.host_ip|default:"-" }}</span>
-                        <div class="vm-state-row">
-                            <span class="vm-env-pill">{{ obj.environment_label|default:"-" }}</span>
-                            <span class="vm-status-pill vm-status-{{ obj.in_use_tone }}">{{ obj.in_use_label }}</span>
-                        </div>
-                    </section>
-
-                    <section class="vm-info-card">
-                        <span>操作系统</span>
-                        <strong>{{ obj.os_summary|default:"-" }}</strong>
-                    </section>
-
-                    <section class="vm-info-card">
-                        <span>CPU/内存/硬盘</span>
-                        <strong>{{ obj.spec_compact|default:"-" }}</strong>
-                    </section>
-
-                    <section class="vm-info-card vm-info-card-xs">
-                        <span>远程端口</span>
-                        <strong>{{ obj.remote_port|default:"-" }}</strong>
-                    </section>
-
-                    <section class="vm-info-card vm-info-card-xs">
-                        <span>开机密码</span>
-                        <div class="vm-copy-wrap">
-                            {% if obj.boot_password_plaintext %}
-                                <button
-                                    class="secondary-button vm-copy-btn"
-                                    type="button"
-                                    data-copy-text="{{ obj.boot_password_plaintext }}"
-                                    data-copy-label-default="复制密码"
-                                    data-copy-label-success="已复制"
-                                >
-                                    复制密码
-                                </button>
-                            {% else %}
-                                <span class="table-muted">无</span>
-                            {% endif %}
-                        </div>
-                    </section>
-
-                    <section class="vm-info-card vm-info-card-xs">
-                        <span>申请人</span>
-                        <strong>{{ obj.applicant|default:"-" }}</strong>
-                    </section>
-
-                    <section class="vm-info-card vm-info-card-lg">
-                        <span>用途</span>
-                        <strong>{{ obj.purpose|default:"-" }}</strong>
-                    </section>
-
-                    <section class="vm-info-card vm-info-card-lg">
-                        <span>开通/结束日期</span>
-                        <strong>{{ obj.open_date|date:"Y-m-d"|default:"-" }} ~ {{ obj.end_date|date:"Y-m-d"|default:"-" }}</strong>
-                    </section>
-
-                    <section class="vm-action-card">
-                        {% if perms.assets.change_virtualmachine %}
-                            <a class="text-link vm-edit-link" href="{% url 'assets:vm-edit' obj.pk %}">编辑详情</a>
-                        {% else %}
-                            <span class="table-muted">仅查看</span>
-                        {% endif %}
-                    </section>
-                </article>
-            {% empty %}
-                <div class="empty-inline empty-inline-v4">
-                    <strong>暂无数据</strong>
-                    <span>当前未查询到虚拟机资产记录。</span>
-                </div>
-            {% endfor %}
-        </div>
-    </div>
+    {% include "assets/partials/asset_table.html" with vm=True %}
 
     {% if is_paginated %}
         <nav class="list-pagination-v4" aria-label="分页导航">

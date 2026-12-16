@@ -1,138 +1,15 @@
 from django.contrib.auth.mixins import LoginRequiredMixin, PermissionRequiredMixin
-from django.db.models import Count, Q
+from django.contrib.sessions.models import Session
+from django.db.models import Count
 from django.utils import timezone
 from django.views.generic import ListView, TemplateView
 
-from core.network import get_access_ips
+from accounts.models import SessionRecord
+from core.security import is_sensitive_field, redact_mapping
+from logs.labels import (ACTION_LABELS, CHANGE_BADGE_LABELS, FIELD_LABELS, MODULE_LABELS,
+                         PATH_LABELS, RESOURCE_MENU_LABELS, RESOURCE_TYPE_LABELS, RESULT_LABELS)
 from logs.models import AppLogIndex, LoginLog, OperationAuditLog, ResourceChangeLog, SecurityEventLog, TaskExecutionLog
-
-
-MODULE_LABELS = {
-    "accounts": "系统管理",
-    "assets": "资产管理",
-    "mappings": "映射管理",
-    "bsecp": "BSECP",
-    "cloudops": "行云管家",
-    "monitoring": "运维监控",
-    "logs": "日志管理",
-    "core": "系统概览",
-}
-
-PATH_LABELS = {
-    "/accounts/users/": "系统管理 / 用户管理",
-    "/accounts/roles/": "系统管理 / 角色管理",
-    "/accounts/password/": "账户中心 / 修改密码",
-    "/mappings/ports/": "映射管理 / 端口映射",
-    "/mappings/domains/": "映射管理 / 域名映射",
-    "/assets/virtual-machines/": "资产管理 / 虚拟机",
-    "/assets/physical-hosts/": "资产管理 / 物理机",
-    "/assets/namespaces/": "资产管理 / NameSpace",
-    "/bsecp/modules/": "BSECP / 模块管理",
-    "/bsecp/authorizations/": "BSECP / 授权管理",
-    "/monitoring/targets/": "运维监控 / 主机监控",
-    "/monitoring/tasks/": "运维监控 / 定时任务",
-    "/logs/login/": "日志管理 / 登录日志",
-    "/logs/audit/": "日志管理 / 操作审计",
-    "/logs/app/": "日志管理 / 应用日志",
-    "/logs/tasks/": "日志管理 / 任务日志",
-    "/logs/changes/": "日志管理 / 资源变更",
-    "/logs/security/": "日志管理 / 安全事件",
-}
-
-ACTION_LABELS = {
-    "create": "新建了",
-    "update": "修改了",
-    "delete": "删除了",
-    "login": "登录了系统",
-    "logout": "退出了系统",
-    "change_password": "修改了密码",
-    "created": "创建了",
-    "updated": "更新了",
-    "deleted": "删除了",
-}
-
-RESULT_LABELS = {
-    "success": "成功",
-    "failed": "失败",
-    "failure": "失败",
-    "error": "错误",
-    "warning": "警告",
-    "info": "信息",
-}
-
-CHANGE_BADGE_LABELS = {
-    "created": "新增",
-    "updated": "修改",
-    "deleted": "删除",
-    "create": "新增",
-    "update": "修改",
-    "delete": "删除",
-}
-
-FIELD_LABELS = {
-    "username": "用户名",
-    "full_name": "姓名",
-    "email": "邮箱",
-    "phone_number": "手机号",
-    "status": "状态",
-    "roles": "角色",
-    "password": "密码",
-    "interface": "网络接口",
-    "protocol": "协议",
-    "public_ip": "公网 IP",
-    "public_port": "公网端口",
-    "private_ip": "内网 IP",
-    "private_port": "内网端口",
-    "domain": "域名",
-    "record_type": "记录类型",
-    "target": "目标值",
-    "environment": "环境",
-    "description": "说明",
-    "name": "名称",
-    "host_ip": "主机IP",
-    "vm_ip": "虚拟机IP",
-    "os_name": "操作系统",
-    "os_version": "系统版本",
-    "login_name": "登录名",
-    "remote_port": "远程端口",
-    "cpu": "CPU",
-    "memory": "内存",
-    "disk": "硬盘",
-    "applicant": "申请人",
-    "department": "部门",
-    "purpose": "用途",
-    "open_date": "开通日期",
-    "in_use": "是否在用",
-    "end_date": "结束日期",
-    "permissions": "权限",
-    "data_scope": "数据范围",
-    "updated_at": "更新时间",
-    "created_at": "创建时间",
-}
-
-RESOURCE_TYPE_LABELS = {
-    "accounts.User": "用户",
-    "accounts.Role": "角色",
-    "assets.VirtualMachine": "虚拟机",
-    "assets.PhysicalHost": "物理机",
-    "assets.Namespace": "NameSpace",
-    "mappings.PortMapping": "端口映射",
-    "mappings.DomainMapping": "域名映射",
-    "bsecp.Module": "模块",
-    "bsecp.AuthorizationRecord": "授权记录",
-}
-
-RESOURCE_MENU_LABELS = {
-    "accounts.User": "系统管理 / 用户管理",
-    "accounts.Role": "系统管理 / 角色管理",
-    "assets.VirtualMachine": "资产管理 / 虚拟机",
-    "assets.PhysicalHost": "资产管理 / 物理机",
-    "assets.Namespace": "资产管理 / NameSpace",
-    "mappings.PortMapping": "映射管理 / 端口映射",
-    "mappings.DomainMapping": "映射管理 / 域名映射",
-    "bsecp.Module": "BSECP / 模块管理",
-    "bsecp.AuthorizationRecord": "BSECP / 授权管理",
-}
+from logs.search import search_logs
 
 
 def _module_label(module):
@@ -268,17 +145,19 @@ def build_operation_audit_entry(obj):
     action_text = _action_label(obj.action)
     target_text = obj.target_display or _format_snapshot_target(obj.request_snapshot, obj.target_id or "目标对象")
 
-    if obj.action == "login":
-        summary = f"{_safe_actor(obj.user)} 登录了系统。"
-    elif obj.action == "logout":
-        summary = f"{_safe_actor(obj.user)} 退出了系统。"
-    elif obj.action == "change_password":
-        summary = f"{_safe_actor(obj.user)} 在“{area}”中修改了账号密码。"
+    audit = obj.request_snapshot.get("_audit", {})
+    if not isinstance(audit, dict):
+        audit = {}
+    actor = audit.get("actor") or _safe_actor(obj.user)
+    if obj.result in ("failed", "failure", "error"):
+        summary = f"{actor} · {audit.get('route') or obj.action} · 操作失败"
+    elif obj.action in ("login", "logout", "change_password"):
+        summary = f"{actor} {action_text}。"
     else:
-        summary = f"{_safe_actor(obj.user)} 在“{area}”中{action_text}“{target_text}”。"
+        summary = f"{actor} · {action_text} {obj.target_display or obj.target_id or audit.get('route') or target_text}"
 
     details = [
-        _build_detail("操作人", _safe_actor(obj.user)),
+        _build_detail("操作人", actor),
         _build_detail("所属菜单", area),
         _build_detail("请求方式", obj.method or "-"),
         _build_detail("请求路径", obj.request_path or "-"),
@@ -288,9 +167,16 @@ def build_operation_audit_entry(obj):
         details.append(_build_detail("对象类型", _resource_type_label(obj.target_type)))
     if obj.target_id:
         details.append(_build_detail("对象 ID", obj.target_id))
-    if obj.request_snapshot:
-        touched_fields = "、".join(_field_label(key) for key in obj.request_snapshot.keys())
-        details.append(_build_detail("提交字段", touched_fields))
+    fields = audit.get("fields", [] if audit else list(obj.request_snapshot))
+    if fields:
+        details.append(_build_detail("提交字段", "、".join(_field_label(key) for key in fields)))
+    for key, label in (("actor_id", "操作人 ID"), ("ip", "来源 IP"), ("route", "接口"),
+                       ("target", "操作对象"), ("http_status", "HTTP 状态"), ("duration_ms", "耗时 (ms)"),
+                       ("invalid_fields", "校验失败字段"), ("exception", "异常类型"), ("filters", "筛选字段"),
+                       ("session_record_id", "会话记录 ID"), ("client", "客户端")):
+        if audit.get(key) not in (None, "", []):
+            value = _simplify_user_agent(audit[key]) if key == "client" else _format_value(audit[key])
+            details.append(_build_detail(label, value))
     if obj.trace_id:
         details.append(_build_detail("追踪 ID", obj.trace_id))
 
@@ -298,29 +184,31 @@ def build_operation_audit_entry(obj):
         "category": "操作审计日志",
         "title": area,
         "summary": summary,
-        "meta": f"{_format_occurred_at(obj.occurred_at)} · { _safe_actor(obj.user) }",
+        "meta": f"{_format_occurred_at(obj.occurred_at)} · {actor}",
         "badge": _result_label(obj.result),
         "tone": _tone_from_result(obj.result),
         "details": details,
     }
 
 
-def build_login_entry(obj):
-    current_private_ip, current_public_ip, _ = get_access_ips()
-    private_ip = obj.private_ip or current_private_ip or "-"
-    public_ip = obj.public_ip or current_public_ip or "-"
-    summary = f"账号“{obj.username}”发起登录，内网 IP 为 {private_ip}，公网出口 IP 为 {public_ip}。"
-    if obj.success:
-        summary += " 登录成功。"
-    else:
-        summary += " 登录失败。"
-
+def build_login_entry(obj, session=None, active=False):
+    summary = f"{obj.username} · {obj.ip_address or '-'}"
     details = [
         _build_detail("账号", obj.username or "-"),
-        _build_detail("登录结果", "成功" if obj.success else "失败"),
-        _build_detail("内网 IP", private_ip),
-        _build_detail("公网出口 IP", public_ip),
+        _build_detail("登录时间" if obj.success else "尝试时间", _format_occurred_at(obj.occurred_at)),
+        _build_detail("来源 IP", obj.ip_address or "-"),
+        _build_detail("服务端内网 IP", obj.private_ip or "-"),
+        _build_detail("服务端出口 IP", obj.public_ip or "-"),
     ]
+    if session and session.user_id == obj.user_id:
+        details.append(_build_detail("会话记录 ID", session.pk))
+        if session.logout_at:
+            details.append(_build_detail("退出时间", _format_occurred_at(session.logout_at)))
+            details.append(_build_detail("会话时长", str(session.logout_at - session.login_at).split(".")[0]))
+        else:
+            details.append(_build_detail("会话状态", "会话有效" if active else "已失效，未记录主动退出"))
+    elif obj.success:
+        details.append(_build_detail("退出时间", "无关联会话记录"))
     if obj.failure_reason:
         details.append(_build_detail("失败原因", obj.failure_reason))
     if obj.user_agent:
@@ -387,6 +275,27 @@ def build_task_entry(obj):
     }
 
 
+def _changes(obj, prefix=""):
+    def value(snapshot, name):
+        if name not in snapshot:
+            return "不存在"
+        item = snapshot[name]
+        if item is None:
+            return "NULL"
+        if item == "":
+            return "空字符串"
+        if item == []:
+            return "无"
+        return _format_value(redact_mapping(item))
+
+    rows = []
+    for field in obj.changed_fields:
+        diff = "已变更（内容保密）" if is_sensitive_field(field) else (
+            f"{value(obj.before_snapshot, field)} → {value(obj.after_snapshot, field)}")
+        rows.append(_build_detail(prefix + _field_label(field), diff))
+    return rows
+
+
 def build_resource_change_entry(obj):
     area = _resource_menu_label(obj.resource_type)
     resource_label = _resource_type_label(obj.resource_type)
@@ -408,13 +317,7 @@ def build_resource_change_entry(obj):
     if obj.changed_fields:
         details.append(_build_detail("变更字段", "、".join(_field_label(field) for field in obj.changed_fields)))
 
-    change_rows = []
-    for field in obj.changed_fields[:8]:
-        before_value = _format_value(obj.before_snapshot.get(field))
-        after_value = _format_value(obj.after_snapshot.get(field))
-        change_rows.append(
-            _build_detail(_field_label(field), f"{before_value} -> {after_value}")
-        )
+    change_rows = _changes(obj)
 
     if obj.trace_id:
         details.append(_build_detail("追踪 ID", obj.trace_id))
@@ -446,7 +349,7 @@ def build_security_entry(obj):
         "title": obj.get_event_type_display(),
         "summary": obj.description,
         "meta": f"{_format_occurred_at(obj.occurred_at)} · {obj.username or _safe_actor(obj.user, '匿名')}",
-        "badge": "已记录",
+        "badge": obj.get_status_display(),
         "tone": _tone_from_result(obj.severity),
         "details": details,
     }
@@ -499,6 +402,10 @@ class LogsDashboardView(LoginRequiredMixin, PermissionRequiredMixin, TemplateVie
             }
             for severity in severity_order
         ]
+        offset = 0
+        for item in context["security_breakdown"]:
+            item["offset"] = offset
+            offset += item["total"]
         recent_audits = OperationAuditLog.objects.select_related("user")[:6]
         context["recent_audit_entries"] = [build_operation_audit_entry(log) for log in recent_audits]
         return context
@@ -515,6 +422,18 @@ class BaseLogListView(LoginRequiredMixin, PermissionRequiredMixin, ListView):
     filter_name = ""
     filter_options = []
 
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        if self.model in (OperationAuditLog, SecurityEventLog):
+            queryset = queryset.select_related("user")
+        elif self.model is ResourceChangeLog:
+            queryset = queryset.select_related("actor")
+        if self.filter_name:
+            value = self.request.GET.get(self.filter_name, "").strip()
+            if value:
+                queryset = queryset.filter(**{self.filter_name: value})
+        return search_logs(queryset, self.request.GET.get("q", ""), self.request.user)
+
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         query_params = self.request.GET.copy()
@@ -523,7 +442,7 @@ class BaseLogListView(LoginRequiredMixin, PermissionRequiredMixin, ListView):
         context["page_description"] = self.page_description
         context["category_label"] = self.category_label
         context["query"] = self.request.GET.get("q", "")
-        context["search_placeholder"] = self.search_placeholder
+        context["search_placeholder"] = self.search_placeholder + " / 追踪 ID"
         context["filter_name"] = self.filter_name
         context["filter_options"] = self.filter_options
         context["current_filter"] = self.request.GET.get(self.filter_name, "") if self.filter_name else ""
@@ -542,17 +461,21 @@ class LoginLogListView(BaseLogListView):
     page_title = "登录日志"
     page_description = "按时间查看账号登录成功、失败、来源 IP 以及失败原因。"
     category_label = "登录日志中心"
-    search_placeholder = "搜索账号"
-
-    def get_queryset(self):
-        queryset = super().get_queryset()
-        query = self.request.GET.get("q", "").strip()
-        if query:
-            queryset = queryset.filter(username__icontains=query)
-        return queryset
+    search_placeholder = "搜索账号、IP、登录失败"
 
     def build_entries(self, object_list):
-        return [build_login_entry(obj) for obj in object_list]
+        traces = [obj.trace_id for obj in object_list if obj.success and obj.trace_id]
+        links = {trace: snapshot["_audit"].get("session_record_id")
+                 for trace, snapshot in OperationAuditLog.objects.filter(action="login", trace_id__in=traces)
+                 .values_list("trace_id", "request_snapshot") if isinstance(snapshot.get("_audit"), dict)}
+        sessions = SessionRecord.objects.in_bulk([pk for pk in links.values() if isinstance(pk, int)])
+        active = set(Session.objects.filter(session_key__in=[item.session_key for item in sessions.values()],
+                                            expire_date__gt=timezone.now()).values_list("session_key", flat=True))
+        entries = []
+        for obj in object_list:
+            session = sessions.get(links.get(obj.trace_id))
+            entries.append(build_login_entry(obj, session, session and session.session_key in active))
+        return entries
 
 
 class OperationAuditLogListView(BaseLogListView):
@@ -561,22 +484,16 @@ class OperationAuditLogListView(BaseLogListView):
     page_title = "操作审计日志"
     page_description = "记录用户在哪个菜单中对什么对象执行了什么操作，以及最终处理结果。"
     category_label = "审计追踪"
-    search_placeholder = "搜索模块、动作、对象"
-
-    def get_queryset(self):
-        queryset = super().get_queryset().select_related("user")
-        query = self.request.GET.get("q", "").strip()
-        if query:
-            queryset = queryset.filter(
-                Q(module__icontains=query)
-                | Q(action__icontains=query)
-                | Q(target_display__icontains=query)
-                | Q(request_path__icontains=query)
-            )
-        return queryset
+    search_placeholder = "如：虚机 修改、VM 失败"
 
     def build_entries(self, object_list):
-        return [build_operation_audit_entry(obj) for obj in object_list]
+        changes = {}
+        if self.request.user.has_perm("logs.view_resourcechangelog"):
+            traces = [obj.trace_id for obj in object_list if obj.trace_id and obj.method != "GET"]
+            for change in ResourceChangeLog.objects.filter(trace_id__in=traces).order_by("pk"):
+                prefix = f"{_resource_type_label(change.resource_type)} #{change.resource_id} · "
+                changes.setdefault(change.trace_id, []).extend(_changes(change, prefix))
+        return [dict(build_operation_audit_entry(obj), change_rows=changes.get(obj.trace_id, [])) for obj in object_list]
 
 
 class AppLogListView(BaseLogListView):
@@ -594,16 +511,6 @@ class AppLogListView(BaseLogListView):
         ("critical", "严重"),
     ]
 
-    def get_queryset(self):
-        queryset = super().get_queryset()
-        level = self.request.GET.get("level", "").strip()
-        query = self.request.GET.get("q", "").strip()
-        if level:
-            queryset = queryset.filter(level=level)
-        if query:
-            queryset = queryset.filter(Q(summary__icontains=query) | Q(module__icontains=query))
-        return queryset
-
     def build_entries(self, object_list):
         return [build_app_log_entry(obj) for obj in object_list]
 
@@ -614,14 +521,7 @@ class TaskExecutionLogListView(BaseLogListView):
     page_title = "任务执行日志"
     page_description = "查看定时任务和后台任务的执行结果、参数与耗时。"
     category_label = "任务执行"
-    search_placeholder = "搜索任务名称"
-
-    def get_queryset(self):
-        queryset = super().get_queryset()
-        query = self.request.GET.get("q", "").strip()
-        if query:
-            queryset = queryset.filter(task_name__icontains=query)
-        return queryset
+    search_placeholder = "搜索任务、模块、结果"
 
     def build_entries(self, object_list):
         return [build_task_entry(obj) for obj in object_list]
@@ -633,18 +533,7 @@ class ResourceChangeLogListView(BaseLogListView):
     page_title = "资源变更日志"
     page_description = "逐条记录资源对象的创建、修改、删除，以及变更字段的前后差异。"
     category_label = "资源变更"
-    search_placeholder = "搜索资源类型、字段、资源 ID"
-
-    def get_queryset(self):
-        queryset = super().get_queryset().select_related("actor")
-        query = self.request.GET.get("q", "").strip()
-        if query:
-            queryset = queryset.filter(
-                Q(resource_type__icontains=query)
-                | Q(resource_id__icontains=query)
-                | Q(changed_fields__icontains=query)
-            )
-        return queryset
+    search_placeholder = "如：虚拟机 内存、域名"
 
     def build_entries(self, object_list):
         return [build_resource_change_entry(obj) for obj in object_list]
@@ -656,7 +545,7 @@ class SecurityEventLogListView(BaseLogListView):
     page_title = "安全事件日志"
     page_description = "查看异常登录、越权访问和敏感操作等安全事件及处置状态。"
     category_label = "安全事件"
-    search_placeholder = "搜索账号、描述"
+    search_placeholder = "搜索账号、事件、处置状态"
     filter_name = "severity"
     filter_options = [
         ("low", "低"),
@@ -664,16 +553,6 @@ class SecurityEventLogListView(BaseLogListView):
         ("high", "高"),
         ("critical", "严重"),
     ]
-
-    def get_queryset(self):
-        queryset = super().get_queryset().select_related("user")
-        severity = self.request.GET.get("severity", "").strip()
-        query = self.request.GET.get("q", "").strip()
-        if severity:
-            queryset = queryset.filter(severity=severity)
-        if query:
-            queryset = queryset.filter(Q(description__icontains=query) | Q(username__icontains=query))
-        return queryset
 
     def build_entries(self, object_list):
         return [build_security_entry(obj) for obj in object_list]

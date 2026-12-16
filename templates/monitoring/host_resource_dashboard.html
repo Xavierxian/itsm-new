@@ -13,59 +13,55 @@
     data-default-threshold="{{ default_alert_threshold }}"
     data-default-refresh-seconds="{{ default_refresh_seconds }}"
 >
-    <div class="hostmon-head-v2">
-        <div>
-            <h3>{{ page_title }}</h3>
-            <p>{{ page_description }}</p>
+    <section class="monitor-overview" aria-label="监控概览">
+        <header class="monitor-header">
+            <div class="monitor-caption">
+                <h2>监控概览</h2>
+                <span id="monitor-updated" role="status">正在加载数据…</span>
+            </div>
+            <div class="monitor-settings">
+                <label for="hostmon-threshold">磁盘告警阈值</label>
+                <div class="monitor-percent">
+                    <input id="hostmon-threshold" type="number" min="0" max="100" value="{{ default_alert_threshold }}" aria-label="磁盘告警阈值（百分比）">
+                    <span aria-hidden="true">%</span>
+                </div>
+                <button id="hostmon-refresh-btn" class="primary-button" type="button">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a8 8 0 1 0-1 7M20 4v6h-6"/></svg>刷新
+                </button>
+            </div>
+        </header>
+        <div class="monitor-stats">
+            <div class="monitor-stat">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h18v7H3zM3 14h18v7H3zM6 6.5h2m-2 11h2"/></svg>
+                <span>主机总数</span>
+                <strong id="hostmon-total-hosts">--</strong>
+            </div>
+            <button class="monitor-stat" type="button" data-hostmon-filter="alert_hosts" data-hostmon-filter-label="告警主机" aria-pressed="false">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 20h20L12 3Zm0 6v4m0 3v.5"/></svg>
+                <span>告警主机</span>
+                <strong id="hostmon-alert-hosts">--</strong>
+            </button>
+            <div class="monitor-stat">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10a6 6 0 0 1 12 0c0 4 2 5 2 7H4c0-2 2-3 2-7ZM10 20q2 3 4 0M12 2v2"/></svg>
+                <span>告警条数</span>
+                <strong id="hostmon-total-alerts">--</strong>
+            </div>
+            <div class="monitor-stat">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h5l3-8 4 16 3-8h5"/></svg>
+                <span>健康采集目标 / 总数</span>
+                <strong id="hostmon-target-health">--</strong>
+            </div>
         </div>
-        <div class="hostmon-actions-v2">
-            <label class="hostmon-field-inline-v2">
-                <span>告警阈值</span>
-                <input id="hostmon-threshold" type="number" min="0" max="100" value="{{ default_alert_threshold }}">
-            </label>
-            <button id="hostmon-refresh-btn" class="primary-button" type="button">立即刷新</button>
+        <div class="monitor-filter" role="group" aria-label="按资源使用率筛选主机">
+            <span>使用率 &gt; 80%</span>
+            <button type="button" data-hostmon-filter="cpu_over_80" data-hostmon-filter-label="CPU > 80%" aria-pressed="false">CPU <strong id="hostmon-cpu-over-80">--</strong></button>
+            <button type="button" data-hostmon-filter="memory_over_80" data-hostmon-filter-label="内存 > 80%" aria-pressed="false">内存 <strong id="hostmon-memory-over-80">--</strong></button>
+            <button type="button" data-hostmon-filter="root_over_80" data-hostmon-filter-label="ROOT 磁盘 > 80%" aria-pressed="false">ROOT 磁盘 <strong id="hostmon-root-over-80">--</strong></button>
+            <button type="button" data-hostmon-filter="home_over_80" data-hostmon-filter-label="HOME 磁盘 > 80%" aria-pressed="false">HOME 磁盘 <strong id="hostmon-home-over-80">--</strong></button>
+            <button id="monitor-reset" type="button" hidden>清除筛选</button>
         </div>
-    </div>
-
-    <div id="hostmon-notice" class="hostmon-notice-v2" hidden></div>
-
-    <section class="hostmon-summary-grid-v2" aria-label="监控摘要">
-        <article class="hostmon-summary-card-v2">
-            <span>主机总数</span>
-            <strong id="hostmon-total-hosts">--</strong>
-        </article>
-        <article class="hostmon-summary-card-v2 hostmon-filter-card-v2" data-hostmon-filter="alert_hosts" data-hostmon-filter-label="告警主机">
-            <span>告警主机</span>
-            <strong id="hostmon-alert-hosts">--</strong>
-        </article>
-        <article class="hostmon-summary-card-v2">
-            <span>告警条数</span>
-            <strong id="hostmon-total-alerts">--</strong>
-        </article>
-        <article class="hostmon-summary-card-v2">
-            <span>采集目标健康</span>
-            <strong id="hostmon-target-health">--</strong>
-        </article>
     </section>
-
-    <section class="hostmon-threshold-grid-v2" aria-label="阈值统计">
-        <article class="hostmon-threshold-card-v2 is-cpu hostmon-filter-card-v2" data-hostmon-filter="cpu_over_80" data-hostmon-filter-label="CPU > 80%">
-            <strong id="hostmon-cpu-over-80">--</strong>
-            <span>CPU &gt; 80%</span>
-        </article>
-        <article class="hostmon-threshold-card-v2 is-memory hostmon-filter-card-v2" data-hostmon-filter="memory_over_80" data-hostmon-filter-label="内存 > 80%">
-            <strong id="hostmon-memory-over-80">--</strong>
-            <span>内存 &gt; 80%</span>
-        </article>
-        <article class="hostmon-threshold-card-v2 is-root hostmon-filter-card-v2" data-hostmon-filter="root_over_80" data-hostmon-filter-label="ROOT磁盘 > 80%">
-            <strong id="hostmon-root-over-80">--</strong>
-            <span>ROOT磁盘 &gt; 80%</span>
-        </article>
-        <article class="hostmon-threshold-card-v2 is-home hostmon-filter-card-v2" data-hostmon-filter="home_over_80" data-hostmon-filter-label="HOME磁盘 > 80%">
-            <strong id="hostmon-home-over-80">--</strong>
-            <span>HOME磁盘 &gt; 80%</span>
-        </article>
-    </section>
+    <div id="hostmon-notice" class="hostmon-notice-v2" role="status" hidden></div>
 
     <div class="hostmon-main-v2">
         <section class="hostmon-table-panel-v2">
@@ -151,7 +147,7 @@
                     <tbody id="hostmon-table-body">
                         <tr>
                             <td colspan="16">
-                                <div class="empty-inline empty-inline-v4">正在加载监控数据...</div>
+                                <div class="ops-skeleton" role="status"><span class="sr-only">正在加载监控数据...</span></div>
                             </td>
                         </tr>
                     </tbody>

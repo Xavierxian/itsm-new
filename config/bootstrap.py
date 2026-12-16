@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pymysql
 from dotenv import load_dotenv
+from config.db_tls import mysql_tls_options
 
 
 def load_environment():
@@ -23,6 +24,7 @@ def ensure_mysql_database():
         password=os.getenv("MYSQL_PASSWORD"),
         charset="utf8mb4",
         autocommit=True,
+        **mysql_tls_options("MYSQL"),
     )
     try:
         with connection.cursor() as cursor:

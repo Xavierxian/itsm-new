@@ -1,0 +1,84 @@
+.list-panel-v4-domainmap {
+    --dns-surface:#fff;
+    --dns-type:#235bb7;
+    --dns-green:#087953;
+    --dns-muted:#637289;
+}
+[data-theme=dark] .list-panel-v4-domainmap {
+    --dns-surface:var(--surface);
+    --dns-type:var(--brand);
+    --dns-green:var(--success);
+    --dns-muted:var(--muted);
+}
+.dns-head h3 span {margin-left:6px;font-weight:400;font-size:13px;color:var(--muted)}
+.dns-head svg,.dns-action svg {width:16px;height:16px;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.8}
+.dns-search {display:flex;align-items:center;position:relative;min-width:0}
+.dns-search svg {position:absolute;left:10px;color:var(--muted);pointer-events:none}
+body .app-main-v2 .dns-head .dns-search input[type=search] {padding-left:32px}
+.dns-head .dns-reset,.dns-table button {font:inherit;font-size:13px;color:var(--brand);white-space:nowrap}
+.dns-scroll {min-width:0;min-height:0;overflow:auto;scrollbar-width:thin;container-type:inline-size}
+.dns-table {width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0;font-size:13px;line-height:1.55;color:var(--ink);font-variant-numeric:tabular-nums}
+.dns-table :is(th,td) {padding:11px 10px;text-align:left;vertical-align:middle;border:0;border-bottom:1px solid var(--line);font-weight:400}
+.dns-table thead th {position:sticky;top:0;z-index:1;padding-block:10px;background:var(--paper);color:var(--muted);white-space:nowrap;font-size:12px;font-weight:500}
+.dns-table thead th:first-child {width:25%;border-radius:6px 0 0 6px}
+.dns-table thead th:nth-child(2) {width:84px}
+.dns-table thead th:nth-child(4) {width:16%}
+.dns-table thead th:nth-child(5) {width:76px}
+.dns-table thead th:nth-child(6) {width:142px}
+.dns-table thead th:last-child {width:42px;border-radius:0 6px 6px 0}
+.dns-table tbody tr:hover {background:var(--row-hover)}
+.dns-table tbody tr.dns-expanded {background:var(--row-hover)}
+.dns-table tbody tr:last-child>* {border:0}
+.dns-table .dns-name {font-size:14px;font-weight:500}
+.dns-name small {margin-top:3px;font-size:12px;font-weight:400;color:var(--muted)}
+.dns-table .dns-text {display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dns-expanded .dns-text {white-space:pre-wrap;overflow-wrap:anywhere}
+.dns-kind span {display:inline-block;border-radius:4px;padding:2px 6px;font:500 12px/1.5 "Segoe UI",sans-serif;background:var(--primary-soft);color:var(--dns-type);max-width:100%;overflow-wrap:anywhere}
+.dns-value>div {display:flex;gap:8px;align-items:center;min-width:0}
+.dns-value code {font:13px/1.6 Consolas,monospace;background:none;color:var(--ink);padding:0}
+.dns-table button {border:0;cursor:pointer;background:none;padding:4px;flex:none}
+.dns-table .dns-copy {font-size:12px}
+.dns-copy:hover,.dns-reset:hover {text-decoration:underline}
+.dns-table .dns-action {padding-inline:4px}
+.dns-action button {display:grid;place-items:center;color:var(--muted);width:30px;height:30px;border-radius:5px}
+.dns-action button:hover,.dns-action button[aria-expanded=true] {color:var(--brand);background:var(--primary-soft)}
+.dns-action svg {transition:transform .18s}
+.dns-expanded svg {transform:rotate(180deg)}
+.dns-state span {display:inline-flex;align-items:center;gap:6px;white-space:nowrap;color:var(--dns-muted);font-size:12px}
+.dns-state .enabled {color:var(--dns-green)}
+.dns-state span::before {content:"";width:7px;height:7px;background:currentColor;border-radius:50%}
+.dns-state .disabled::before {background:#97a4b6}
+.dns-table .dns-time {color:var(--muted);font-size:12px;white-space:nowrap}
+.dns-table .dns-empty td {padding:42px 0;text-align:center;color:var(--muted)}
+.ops-filtering .dns-scroll {opacity:.65;transition:opacity .15s}
+@media(prefers-reduced-motion:no-preference) {.dns-table tbody {animation:ops-enter .16s ease-out}}
+@container (max-width:900px) {
+    .dns-table,.dns-table tbody {display:block}
+    .dns-table thead {position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+    .dns-table tr {display:grid;grid-template-columns:minmax(0,1fr) auto auto 30px;gap:8px 12px;align-items:center;padding:14px 5px;border-bottom:1px solid var(--line)}
+    .dns-table tbody :is(th,td) {min-width:0;border:0;padding:0}
+    .dns-name {grid-column:1;grid-row:1}
+    .dns-state {grid-area:1/3}
+    .dns-action {grid-area:1/4}
+    .dns-kind {grid-area:1/2}
+    .dns-value {grid-column:1/-1}
+    .dns-value>div {justify-content:space-between}
+    .dns-note {grid-column:1/3;color:var(--muted)}
+    .dns-time {grid-column:3/-1;justify-self:end}
+    .dns-empty td {grid-column:1/-1}
+}
+@container (max-width:520px) {
+    .dns-table tr {grid-template-columns:minmax(0,1fr) auto 30px;gap:6px 8px}
+    .dns-kind {grid-area:2/1;justify-self:start}
+    .dns-state {grid-area:1/2}
+    .dns-action {grid-area:1/3}
+    .dns-time {grid-area:2/2/3/4}
+    .dns-note {grid-column:1/-1;font-size:12px}
+    .dns-table .dns-name {grid-column:1/2}
+}
+@media(max-width:760px) {
+    body .app-main-v2 .dns-head .list-search-v4 {flex-wrap:nowrap;width:100%}
+    .dns-head .dns-search {flex:1}
+    body .app-main-v2 .dns-head .dns-search input[type=search] {min-width:0;width:100%}
+}
+.app-main-v2 .summary-strip-v4:has(+ .list-panel-v4-domainmap) .summary-tile-v4:first-child {min-width:158px}

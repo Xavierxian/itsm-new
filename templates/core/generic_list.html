@@ -49,6 +49,7 @@
 {% endif %}
 
 <section class="surface-card surface-card-spacious subpage-panel-v2 list-panel-v4{% if panel_css_class %} {{ panel_css_class }}{% endif %}">
+    {% block list_body %}
     <div class="list-panel-head-v4">
         <div>
             <h3>{{ page_title }}</h3>
@@ -60,11 +61,15 @@
                     <input type="hidden" name="{{ key }}" value="{{ value }}">
                 {% endfor %}
                 <label class="sr-only" for="list-search">搜索</label>
-                <input id="list-search" type="search" name="q" placeholder="输入关键字搜索" value="{{ query }}" data-auto-reset-input>
+                <input id="list-search" type="search" name="q" placeholder="{{ search_placeholder|default:'输入关键字搜索' }}" value="{{ query }}" data-auto-reset-input>
                 <button class="secondary-button" type="submit">筛选</button>
             </form>
-            {% if sync_url %}
-                <a class="secondary-button" href="{{ sync_url }}">{{ sync_label|default:"手动同步" }}</a>
+            {% if can_sync_ports %}
+                <form method="post" action="{{ port_sync_url }}" data-port-sync>
+                    {% csrf_token %}
+                    <input type="hidden" name="_action" value="sync">
+                    <button class="secondary-button" type="submit">手动同步</button>
+                </form>
             {% endif %}
             {% if create_url %}
                 <a class="primary-button" href="{{ create_url }}">新增记录</a>
@@ -99,7 +104,7 @@
                         {% if show_actions %}
                             <td class="table-action-v4">
                                 {% if row.edit_url %}
-                                    <a class="text-link" href="{{ row.edit_url }}">编辑详情</a>
+                                    <a class="{% if panel_css_class == 'list-panel-v4-portmap' %}port-edit-link{% else %}text-link{% endif %}" href="{{ row.edit_url }}">编辑详情</a>
                                 {% else %}
                                     <span class="table-muted">仅查看</span>
                                 {% endif %}
@@ -123,6 +128,8 @@
             </tbody>
         </table>
     </div>
+
+    {% endblock %}
 
     {% if is_paginated %}
         <nav class="list-pagination-v4" aria-label="分页导航">

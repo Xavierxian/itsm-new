@@ -5,7 +5,7 @@
 
 {% block content %}
 
-<section class="stats-grid">
+<section class="stats-grid log-overview">
     {% for card in cards %}
         <article class="metric-card">
             <div class="metric-card-head">
@@ -17,7 +17,7 @@
     {% endfor %}
 </section>
 
-<section class="dashboard-grid">
+<section class="dashboard-grid log-overview">
     <article class="surface-card">
         <div class="section-head">
             <div>
@@ -75,11 +75,11 @@
                         <p>当前以 {{ security_breakdown_dominant }} 级事件为主</p>
                     </div>
                     <div class="security-breakdown-segments" aria-hidden="true">
-                        {% for item in security_breakdown %}
-                            {% if item.total %}
-                                <span class="security-breakdown-segment tone-{{ item.tone }}" style="width: {{ item.percentage|floatformat:1 }}%;"></span>
-                            {% endif %}
-                        {% endfor %}
+                        <svg width="100%" height="10" viewBox="0 0 {{ security_breakdown_total }} 10" preserveAspectRatio="none">
+                            {% for item in security_breakdown %}
+                                <rect class="tone-{{ item.tone }}" x="{{ item.offset }}" width="{{ item.total }}" height="10"/>
+                            {% endfor %}
+                        </svg>
                     </div>
                 </div>
                 <div class="security-breakdown-list">
@@ -96,7 +96,9 @@
                                 </div>
                             </div>
                             <div class="security-breakdown-track" aria-hidden="true">
-                                <span class="security-breakdown-fill tone-{{ item.tone }}" style="width: {{ item.percentage|floatformat:1 }}%;"></span>
+                                <svg width="100%" height="10" viewBox="0 0 {{ security_breakdown_total }} 10" preserveAspectRatio="none">
+                                    <rect class="tone-{{ item.tone }}" width="{{ item.total }}" height="10"/>
+                                </svg>
                             </div>
                         </div>
                     {% endfor %}
@@ -108,7 +110,7 @@
     </article>
 </section>
 
-<section class="surface-card surface-card-spacious">
+<section class="surface-card surface-card-spacious log-overview">
     <div class="section-head">
         <div>
             <span class="eyebrow-label">Recent Audit</span>

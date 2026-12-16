@@ -8,6 +8,7 @@ from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Count, Q
+from django.db.models.functions import Trim
 from django.http import HttpResponse, JsonResponse
 from django.template.loader import render_to_string
 from django.shortcuts import get_object_or_404, redirect
@@ -43,7 +44,7 @@ from assets.forms import (
 from assets.models import Namespace, PhysicalHost, PurchaseDetail, QualificationManagement, VirtualMachine
 from core.views import ManagedCreateView, ManagedUpdateView, SearchableListView
 from logs.utils import log_operation
-from mappings.models import DNSRecord
+from mappings.models import DNSRecord, PortMapping
 
 
 DOMAIN_SCAN_LIMIT_WARNING_THRESHOLD = 500
@@ -109,8 +110,15 @@ class VirtualMachineListView(SearchableListView):
     def _base_queryset(self):
         return super().get_queryset()
 
+    @staticmethod
+    def _mapped_machines(queryset):
+        mapped_ips = PortMapping.objects.exclude(private_ip="").order_by().values("private_ip")
+        return queryset.alias(guest_ip=Trim("vm_ip")).filter(guest_ip__in=mapped_ips)
+
     def get_queryset(self):
         queryset = self._base_queryset()
+        if self.request.GET.get("mapped") == "1":
+            return self._mapped_machines(queryset)
         os_filter = self.request.GET.get("os", "").strip()
         if os_filter == "__empty__":
             queryset = queryset.filter(Q(os_name__isnull=True) | Q(os_name__exact=""))
@@ -120,9 +128,27 @@ class VirtualMachineListView(SearchableListView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
+        machines = context["object_list"]
+        can_view = self.request.user.has_perm("mappings.view_portmapping")
+        ips = {(vm.vm_ip or "").strip() for vm in machines}
+        ips.discard("")
+        records = PortMapping.objects.filter(private_ip__in=ips)
+        if can_view:
+            records = records.values("private_ip", "private_port", "public_ip", "public_port", "protocol", "interface")
+        else:
+            records = records.order_by().values("private_ip").distinct()
+        by_ip = {}
+        for record in records:
+            by_ip.setdefault(record["private_ip"], []).append(record)
+        for vm in machines:
+            matches = by_ip.get((vm.vm_ip or "").strip(), [])
+            vm.has_external_mapping = bool(matches)
+            vm.external_mappings = matches if can_view else []
+
         base_queryset = self._base_queryset()
         total_count = base_queryset.count()
-        active_os_filter = (self.request.GET.get("os", "").strip()).casefold()
+        mapped_only = self.request.GET.get("mapped") == "1"
+        active_os_filter = "" if mapped_only else self.request.GET.get("os", "").strip().casefold()
 
         os_counter = {}
         os_label_map = {}
@@ -156,8 +182,16 @@ class VirtualMachineListView(SearchableListView):
                 "label": "Total",
                 "accent_class": "is-primary",
                 "icon": "stack",
-                "filter_url": self.build_list_url(os=""),
-                "is_active": not active_os_filter,
+                "filter_url": self.build_list_url(os="", mapped=""),
+                "is_active": not active_os_filter and not mapped_only,
+            },
+            {
+                "value": self._mapped_machines(base_queryset).count(),
+                "label": "有外网映射",
+                "accent_class": "is-info",
+                "icon": "globe",
+                "filter_url": self.build_list_url(os="", mapped="1"),
+                "is_active": mapped_only,
             },
         ] + [
             {
@@ -165,7 +199,7 @@ class VirtualMachineListView(SearchableListView):
                 "label": os_label,
                 "accent_class": accent_cycle[(index + 1) % len(accent_cycle)],
                 "icon": os_icon_map.get(os_key, "network"),
-                "filter_url": self.build_list_url(os="__empty__" if os_label == "未填写" else os_label),
+                "filter_url": self.build_list_url(mapped="", os="__empty__" if os_label == "未填写" else os_label),
                 "is_active": (active_os_filter == "__empty__" if os_label == "未填写" else active_os_filter == os_label.casefold()),
             }
             for index, (os_key, os_label, count) in enumerate(sorted_os_stats)
@@ -459,7 +493,7 @@ class NamespaceUpdateView(ManagedUpdateView):
 class DomainScanReportView(LoginRequiredMixin, PermissionRequiredMixin, TemplateView):
     template_name = "assets/domain_scan_report.html"
     permission_required = "mappings.view_domainmapping"
-    page_title = "域名扫描报告"
+    page_title = "域名扫描"
     page_description = "自动扫描映射管理中的全部域名记录。"
     paginate_by = 10
     paginate_by_options = [10, 20, 50]
@@ -665,6 +699,7 @@ class DomainScanReportView(LoginRequiredMixin, PermissionRequiredMixin, Template
 
     def post(self, request, *args, **kwargs):
         if request.POST.get("format") == "csv":
+            request._audit_action = "export"
             job_id = request.POST.get("job_id", "").strip()
             job = read_job(job_id) if job_id else latest_job()
             return self._csv_response(job_results(job))
@@ -794,7 +829,7 @@ class QualificationManagementListView(SearchableListView):
     show_actions = True
     panel_css_class = "list-panel-v4-qualification"
     color_result_field = "status_label"
-    result_success_values = ("正常", "在用", "有效", "生效")
+    result_success_values = ("启用", "正常", "在用", "有效", "生效")
     result_failure_values = ("停用", "失效", "过期")
 
     def _base_queryset(self):
@@ -804,9 +839,11 @@ class QualificationManagementListView(SearchableListView):
         rows = super().get_rows(object_list)
         today = timezone.localdate()
         for row in rows:
-            for cell in row["cells"]:
-                if cell["accessor"] == "expire_date":
-                    cell["is_expired"] = bool(cell["value"] and cell["value"] < today)
+            row["fields"] = {cell["accessor"]: cell for cell in row["cells"]}
+            expiry = row["fields"]["expire_date"]
+            date = expiry["value"]
+            expiry["is_expired"] = bool(date and date < today)
+            expiry["days_left"] = (date - today).days if date and today <= date <= today + timedelta(days=30) else None
         return rows
 
     def get_queryset(self):
@@ -847,7 +884,7 @@ class QualificationManagementListView(SearchableListView):
         context["summary_cards"] = [
             {
                 "value": base_queryset.count(),
-                "label": "Total",
+                "label": "全部资质",
                 "accent_class": "is-primary",
                 "icon": "stack",
                 "filter_url": self.build_list_url(status="", expiry_scope=""),
@@ -876,12 +913,11 @@ class QualificationManagementListView(SearchableListView):
             .annotate(total=Count("id"))
             .order_by("-total", "status")
         )
-        accent_cycle = ["is-success", "is-warning", "is-info"]
         context["summary_cards"] += [
             {
                 "value": row["total"],
                 "label": row["status"] or "未填写状态",
-                "accent_class": accent_cycle[index % len(accent_cycle)],
+                "accent_class": "is-" + (self._resolve_result_tone("status_label", row["status"]) or "info"),
                 "icon": "network",
                 "filter_url": self.build_list_url(
                     status="__empty__" if not row["status"] else row["status"],
@@ -893,7 +929,7 @@ class QualificationManagementListView(SearchableListView):
                     else active_status_filter == row["status"].casefold()
                 ),
             }
-            for index, row in enumerate(status_rows)
+            for row in status_rows
         ]
         return context
 
@@ -976,6 +1012,7 @@ class QualificationHistoryApiView(LoginRequiredMixin, PermissionRequiredMixin, V
         if action not in {"add", "update", "delete"}:
             return JsonResponse({"error": "不支持的操作"}, status=400)
 
+        request._audit_action = action
         if action == "add" and not self._check_perm(request, "assets.add_purchasedetail", "assets.change_qualificationmanagement"):
             return JsonResponse({"error": "无权限新增记录"}, status=403)
         if action == "update" and not self._check_perm(request, "assets.change_purchasedetail", "assets.change_qualificationmanagement"):

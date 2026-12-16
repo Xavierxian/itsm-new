@@ -252,10 +252,10 @@ def get_ssl_cert_info_with_pyopenssl(domain: str) -> Tuple[bool, str, str, int, 
                     raise TimeoutError("PyOpenSSL TLS handshake timed out")
                 time.sleep(0.05)
 
-        cert = conn.get_peer_certificate()
+        cert = conn.get_peer_certificate(as_cryptography=True)
         if not cert:
             return False, "N/A", "N/A", -1, "", "", "未获取到证书"
-        return cert_info_from_x509(cert.to_cryptography())
+        return cert_info_from_x509(cert)
     except Exception as exc:
         return False, "N/A", "N/A", -1, "", "", short_error(exc)
     finally:

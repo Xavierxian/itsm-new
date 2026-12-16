@@ -1,3 +1,4 @@
+import logging
 import os
 import re
 import telnetlib
@@ -5,11 +6,13 @@ import time
 from dataclasses import dataclass
 from typing import Iterable
 
-from django.db import connection, transaction
+from django.db import DatabaseError, connection, transaction
 
 from logs.utils import log_resource_change_by_type
 from mappings.models import PortMapping
 
+
+logger = logging.getLogger(__name__)
 
 NAT_LINE_RE = re.compile(
     r"^\s*nat\s+server\s+protocol\s+(\S+)\s+global\s+(\d{1,3}(?:\.\d{1,3}){3})\s+(\S+)\s+inside\s+(\d{1,3}(?:\.\d{1,3}){3})\s+(\S+)\s*$",
@@ -21,13 +24,12 @@ GLOBAL_LINE_RE = re.compile(r"^\s*Global:\s*(\d{1,3}(?:\.\d{1,3}){3})\s*:\s*(\S+
 LOCAL_LINE_RE = re.compile(r"^\s*Local\s*:\s*(\d{1,3}(?:\.\d{1,3}){3})\s*:\s*(\S+)\s*$", re.IGNORECASE)
 
 PROMPT_PATTERNS = [
-    re.compile(br"(?:\r?\n)?\s*<[^>\r\n]+>\s*$"),     # user view prompt
-    re.compile(br"(?:\r?\n)?\s*\[[^\]\r\n]+\]\s*$"),  # system view prompt
+    re.compile(br"(?:^|[\r\n])[ \t]*<[^>\r\n]+>\s*$"),     # user view prompt
+    re.compile(br"(?:^|[\r\n])[ \t]*\[[^\]\r\n]+\]\s*$"),  # system view prompt
 ]
 
 MORE_PATTERNS = [
     re.compile(br"-+\s*More\s*-+", re.IGNORECASE),
-    re.compile(br"--More--", re.IGNORECASE),
 ]
 
 
@@ -74,58 +76,30 @@ def _write_line(tn: telnetlib.Telnet, line: str) -> None:
     tn.write((line + "\r\n").encode("utf-8"))
 
 
-def _expect_prompt(tn: telnetlib.Telnet, timeout: int | float = 6) -> str:
-    idx, _, output = tn.expect(PROMPT_PATTERNS, timeout=timeout)
+def _expect_prompt(tn: telnetlib.Telnet, timeout: int | float = 6) -> bytes:
+    idx, match, _ = tn.expect(PROMPT_PATTERNS, timeout=timeout)
     if idx < 0:
-        # Even when prompt isn't matched, return what we got for diagnostics.
-        return _decode_bytes(output or b"")
-    return _decode_bytes(output or b"")
+        raise H3CNatSyncError("等待设备提示符超时，已停止同步。")
+    return match.group().strip()
 
 
-def _run_command_capture(tn: telnetlib.Telnet, command: str, timeout: int | float = 12) -> str:
+def _run_command_capture(tn, command, prompt, timeout):
+    # A pause between packets is not proof that the entire snapshot arrived.
+    end = re.compile(br"(?:^|[\r\n])[ \t]*" + re.escape(prompt) + br"\s*$")
+    deadline = time.monotonic() + timeout
+    chunks = []
     _write_line(tn, command)
-    started = time.monotonic()
-    last_data_at = started
-    chunks: list[bytes] = []
-    min_collect_seconds = 0.6
-
-    while time.monotonic() - started < timeout:
-        try:
-            part = tn.read_very_eager()
-        except EOFError:
-            break
-
-        now = time.monotonic()
-        if part:
-            chunks.append(part)
-            last_data_at = now
-            lower = part.lower()
-            if b"more" in lower:
-                tn.write(b" ")
-        else:
-            # If no more data for a short idle window, stop.
-            if (now - started) >= min_collect_seconds and (now - last_data_at) >= 0.7:
-                break
-
-        # If prompt appears at the end and we have collected enough data, finish.
-        data = b"".join(chunks)
-        if (now - started) >= min_collect_seconds:
-            if any(p.search(data) for p in PROMPT_PATTERNS):
-                # small grace period in case device still streams remaining lines
-                time.sleep(0.08)
-                try:
-                    tail = tn.read_very_eager()
-                except EOFError:
-                    tail = b""
-                if tail:
-                    chunks.append(tail)
-                    last_data_at = time.monotonic()
-                elif (time.monotonic() - last_data_at) >= 0.2:
-                    break
-
-        time.sleep(0.08)
-
-    return _normalize_cli_text(_decode_bytes(b"".join(chunks)))
+    while True:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise H3CNatSyncError("读取映射超时，未收到完整结果。")
+        idx, match, data = tn.expect([end, *MORE_PATTERNS], timeout=remaining)
+        if idx < 0:
+            raise H3CNatSyncError("设备返回不完整，未更新本地映射。")
+        chunks.append(data if idx == 0 else data[:match.start()])
+        if idx == 0:
+            return b"".join(chunks)
+        tn.write(b" ")
 
 
 def _parse_nat_entries(interface: str, text: str) -> list[_NatEntry]:
@@ -172,6 +146,7 @@ def _parse_display_nat_server_entries(text: str, include_interfaces: set[str] | 
         "blocks_by_interface": {},
     }
     include_keys = {_normalize_interface_key(item) for item in include_interfaces} if include_interfaces else None
+    pending = False
     current_interface: str | None = None
     current_protocol: str | None = None
     global_ip: str | None = None
@@ -184,7 +159,10 @@ def _parse_display_nat_server_entries(text: str, include_interfaces: set[str] | 
 
         m_iface = INTERFACE_LINE_RE.match(line)
         if m_iface:
+            if pending:
+                raise H3CNatSyncError("存在不完整的映射记录，已保留原有数据。")
             current_interface = m_iface.group(1).strip()
+            pending = not include_keys or _normalize_interface_key(current_interface) in include_keys
             current_protocol = _normalize_protocol(m_iface.group(2))
             global_ip = None
             global_port_raw = None
@@ -198,6 +176,7 @@ def _parse_display_nat_server_entries(text: str, include_interfaces: set[str] | 
 
         m_local = LOCAL_LINE_RE.match(line)
         if m_local and current_interface and current_protocol and global_ip and global_port_raw:
+            pending = False
             parse_meta["blocks_total"] += 1
             parse_meta["blocks_by_interface"][current_interface] = parse_meta["blocks_by_interface"].get(current_interface, 0) + 1
             if include_keys and _normalize_interface_key(current_interface) not in include_keys:
@@ -215,6 +194,8 @@ def _parse_display_nat_server_entries(text: str, include_interfaces: set[str] | 
                     private_port=private_port,
                 )
             )
+    if pending:
+        raise H3CNatSyncError("最后一条映射记录不完整，已保留原有数据。")
     return entries, parse_meta
 
 
@@ -235,28 +216,48 @@ def _try_disable_paging(tn: telnetlib.Telnet) -> None:
     # H3C variants may accept one of these commands.
     for cmd in ("screen-length disable", "screen-length 0 temporary"):
         _write_line(tn, cmd)
-        _expect_prompt(tn, timeout=2)
+        idx, _, output = tn.expect(PROMPT_PATTERNS, timeout=2)
+        if idx < 0:
+            raise H3CNatSyncError("设备分页设置响应超时。")
+        if b"%" not in output and b"error" not in output.lower():
+            break
 
 
-def _clear_nat_mappings_table() -> int:
-    table_name = PortMapping._meta.db_table
-    existing_rows = PortMapping.objects.count()
-    if existing_rows <= 0:
-        return 0
+def _read_snapshot(host, port, username, password, interfaces, timeout, command_timeout):
+    try:
+        tn = telnetlib.Telnet(host, port, timeout)
+        try:
+            for marker, value in ((b"Username:", username), (b"Password:", password)):
+                if not tn.read_until(marker, timeout=timeout).endswith(marker):
+                    raise H3CNatSyncError("设备登录提示超时，已停止同步。")
+                _write_line(tn, value)
+            _expect_prompt(tn, timeout)
+            _try_disable_paging(tn)
+            _write_line(tn, "sys")
+            _expect_prompt(tn, timeout)
+            _write_line(tn, f"interface {interfaces[0]}")
+            prompt = _expect_prompt(tn, timeout)
+            raw = _run_command_capture(tn, "display nat server", prompt, command_timeout)
+            if not re.search(br"(?im)^\s*Interface:", raw):
+                raw = _run_command_capture(tn, "dis nat server", prompt, command_timeout)
+            return raw
+        finally:
+            # Do not wait for another CLI round trip or hold the socket during SQL.
+            try:
+                tn.close()
+            except OSError as exc:
+                logger.warning("H3C session close failed: %s", type(exc).__name__)
+                raise H3CNatSyncError("设备连接关闭异常，已停止同步。") from exc
+    except (EOFError, OSError) as exc:
+        raise H3CNatSyncError("设备连接失败、超时或意外中断，未更新本地映射。") from exc
 
-    quoted_table_name = connection.ops.quote_name(table_name)
+
+def _clear_nat_mappings_table():
+    # TRUNCATE implicitly commits on MySQL. Keep DELETE and INSERT in one transaction.
+    table = connection.ops.quote_name(PortMapping._meta.db_table)
     with connection.cursor() as cursor:
-        if connection.vendor == "mysql":
-            cursor.execute(f"TRUNCATE TABLE {quoted_table_name};")
-        else:
-            cursor.execute(f"DELETE FROM {quoted_table_name};")
-            if connection.vendor == "sqlite":
-                try:
-                    cursor.execute("DELETE FROM sqlite_sequence WHERE name = %s;", [table_name])
-                except Exception:
-                    pass
-
-    return existing_rows
+        cursor.execute(f"DELETE FROM {table}")
+        return cursor.rowcount
 
 
 def sync_h3c_nat_mappings(
@@ -266,11 +267,16 @@ def sync_h3c_nat_mappings(
     password: str | None = None,
     interfaces: Iterable[str] | None = None,
     timeout: int | None = None,
+    *,
+    expected_removed: dict | None = None,
 ) -> dict:
     if not _telnet_enabled():
         raise H3CNatSyncError("H3C Telnet sync path is disabled by policy. Set H3C_FW_ENABLE_TELNET=true only in approved environment.")
 
-    cfg = _load_sync_config_from_env()
+    try:
+        cfg = _load_sync_config_from_env()
+    except ValueError as exc:
+        raise H3CNatSyncError("设备端口或超时配置无效。") from exc
     host = host if host is not None else cfg["host"]
     port = port if port is not None else cfg["port"]
     username = username if username is not None else cfg["username"]
@@ -284,75 +290,45 @@ def sync_h3c_nat_mappings(
             "H3C sync config is incomplete. Check H3C_FW_HOST/H3C_FW_USERNAME/H3C_FW_PASSWORD/H3C_FW_INTERFACES."
         )
 
-    try:
-        tn = telnetlib.Telnet(host, int(port), int(timeout))
-    except OSError as exc:
-        raise H3CNatSyncError(f"Unable to connect H3C telnet {host}:{port}: {exc}") from exc
+    if not 1 <= port <= 65535:
+        raise H3CNatSyncError("设备端口配置无效。")
+    if timeout <= 0 or command_timeout <= 0:
+        raise H3CNatSyncError("设备连接和读取超时必须为正数。")
+    raw = _read_snapshot(host, int(port), username, password, interfaces, timeout, command_timeout)
+    all_entries, parse_meta = _parse_display_nat_server_entries(_decode_bytes(raw), include_interfaces=set(interfaces))
+
+    # De-duplicate entries by unique key.
+    uniq: dict[tuple, _NatEntry] = {}
+    for item in all_entries:
+        key = (item.interface, item.protocol, item.public_ip, item.public_port, item.private_ip, item.private_port)
+        uniq[key] = item
+    normalized_entries = list(uniq.values())
+
+    interface_counts: dict[str, int] = {}
+    normalized_counts: dict[str, int] = {}
+    for item in normalized_entries:
+        key = _normalize_interface_key(item.interface)
+        normalized_counts[key] = normalized_counts.get(key, 0) + 1
+    for iface in interfaces:
+        interface_counts[iface] = normalized_counts.get(_normalize_interface_key(iface), 0)
+
+    if not normalized_entries:
+        raise H3CNatSyncError("未解析到配置接口的映射记录，已保留原有数据。")
+
+    if expected_removed:
+        iface = _normalize_interface_key(expected_removed["interface"])
+        if iface not in normalized_counts:
+            raise H3CNatSyncError("回拉未包含目标接口的记录，无法确认删除，已保留原有数据。")
+        for item in normalized_entries:
+            if (_normalize_interface_key(item.interface) == iface
+                    and _normalize_protocol(item.protocol) == _normalize_protocol(expected_removed["protocol"])
+                    and item.public_ip == expected_removed["public_ip"]
+                    and item.public_port == expected_removed["public_port"]):
+                raise H3CNatSyncError("回拉仍存在相同公网端点的规则，请核对设备配置。")
 
     try:
-        # Login flow (best effort for different prompts).
-        tn.read_until(b"Username:", timeout=timeout)
-        _write_line(tn, username)
-        tn.read_until(b"Password:", timeout=timeout)
-        _write_line(tn, password)
-        _expect_prompt(tn, timeout=max(4, int(timeout)))
-
-        _try_disable_paging(tn)
-
-        # Enter system view.
-        _write_line(tn, "sys")
-        _expect_prompt(tn, timeout=max(4, int(timeout)))
-
-        # As requested: enter the first interface first, then use "display nat server"
-        # to capture NAT mappings across interfaces.
-        seed_interface = interfaces[0]
-        _write_line(tn, f"interface {seed_interface}")
-        _expect_prompt(tn, timeout=max(4, int(timeout)))
-
-        output = _run_command_capture(tn, "display nat server", timeout=max(20, int(command_timeout)))
-        all_entries, parse_meta = _parse_display_nat_server_entries(output, include_interfaces=set(interfaces))
-
-        if not all_entries:
-            # Fallback: command alias on some firmware.
-            output_retry = _run_command_capture(tn, "dis nat server", timeout=max(20, int(command_timeout)))
-            all_entries, parse_meta = _parse_display_nat_server_entries(output_retry, include_interfaces=set(interfaces))
-
-        _write_line(tn, "return")
-        _expect_prompt(tn, timeout=max(4, int(timeout)))
-
-        interface_counts: dict[str, int] = {}
-        normalized_counts: dict[str, int] = {}
-        for item in all_entries:
-            key = _normalize_interface_key(item.interface)
-            normalized_counts[key] = normalized_counts.get(key, 0) + 1
-        for iface in interfaces:
-            interface_counts[iface] = normalized_counts.get(_normalize_interface_key(iface), 0)
-
-        # De-duplicate entries by unique key.
-        uniq: dict[tuple, _NatEntry] = {}
-        for item in all_entries:
-            key = (item.interface, item.protocol, item.public_ip, item.public_port, item.private_ip, item.private_port)
-            uniq[key] = item
-        normalized_entries = list(uniq.values())
-
-        if not normalized_entries:
-            raise H3CNatSyncError("No NAT entries were parsed from H3C output; aborted to avoid clearing existing data.")
-
-        cleared_count = _clear_nat_mappings_table()
-        if cleared_count:
-            log_resource_change_by_type(
-                resource_type=PortMapping._meta.label,
-                resource_id=f"table:{PortMapping._meta.db_table}",
-                action="deleted",
-                before_snapshot={
-                    "name": f"端口映射表（{PortMapping._meta.db_table}）",
-                    "count": cleared_count,
-                },
-                after_snapshot={},
-                changed_fields=[],
-            )
-
         with transaction.atomic():
+            cleared_count = _clear_nat_mappings_table()
             PortMapping.objects.bulk_create(
                 [
                     PortMapping(
@@ -368,17 +344,21 @@ def sync_h3c_nat_mappings(
                 batch_size=500,
             )
 
-        return {
-            "total": len(normalized_entries),
-            "cleared": cleared_count,
-            "interfaces": interfaces,
-            "interface_counts": interface_counts,
-            "parse_meta": parse_meta,
-        }
-    except EOFError as exc:
-        raise H3CNatSyncError(f"Telnet session closed unexpectedly: {exc}") from exc
-    finally:
-        try:
-            tn.close()
-        except Exception:
-            pass
+            log_resource_change_by_type(
+                resource_type=PortMapping._meta.label,
+                resource_id=f"table:{PortMapping._meta.db_table}",
+                action="updated",
+                before_snapshot={"name": "端口映射同步", "count": cleared_count},
+                after_snapshot={"name": "端口映射同步", "count": len(normalized_entries)},
+                changed_fields=["count"] if cleared_count != len(normalized_entries) else [],
+            )
+    except DatabaseError as exc:
+        raise H3CNatSyncError("同步写入失败，请检查数据库和同步日志。") from exc
+
+    return {
+        "total": len(normalized_entries),
+        "cleared": cleared_count,
+        "interfaces": interfaces,
+        "interface_counts": interface_counts,
+        "parse_meta": parse_meta,
+    }

@@ -6,29 +6,36 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <title>{% block title %}ITSM 平台{% endblock %}</title>
     <link rel="icon" type="image/png" href="{% static 'images/title1.png' %}">
+    <script src="{% static 'js/theme.js' %}"></script>
     <link rel="stylesheet" href="{% static 'css/app.css' %}?v=20260716-qualification-expired-color-1">
+    <link rel="stylesheet" href="{% static 'css/console.css' %}">
+    <link rel="stylesheet" href="{% static 'css/theme.css' %}">
+    <link rel="stylesheet" href="{% static 'css/layout.css' %}">
 </head>
 <body class="app-body-v2">
 <div class="app-shell app-shell-v2">
     <div class="app-backdrop" data-sidebar-dismiss></div>
 
-    <aside class="app-sidebar app-sidebar-v2">
+    <aside id="console-sidebar" class="app-sidebar app-sidebar-v2">
         <div class="sidebar-brand-v2">
             <div class="sidebar-brand-row-v2">
-                <a class="brand-link-v2" href="{% url 'core:dashboard' %}">
-                    <img class="brand-mark-v2 brand-logo-v2" src="{% static 'images/title1.png' %}" alt="BAISON ITSM logo">
-                    <div class="brand-text-v2">
-                        <strong>BAISON ITSM</strong>
-                    </div>
+                <a class="brand-link-v2" aria-label="BAISON ITSM 首页" href="{% url 'core:dashboard' %}">
+                    <svg class="ops-mark" viewBox="0 0 36 36" aria-hidden="true"><path fill="#609aff" d="M2 10 18 1l16 9-16 9z"/><path fill="#3379f5" d="m2 15 16 9 16-9v6l-16 9-16-9z"/><path fill="#96c6ff" d="m2 25 16 9 16-9v4l-16 9-16-9z" transform="translate(0 -1)"/></svg><span>BAISON <b>ITSM</b></span>
                 </a>
             </div>
         </div>
 
-        <nav class="sidebar-nav-v2">
+        <nav class="sidebar-nav-v2" aria-label="主导航" data-nav-user="{{ request.user.pk }}">
+            {% if navigation_items|length > 1 %}
+                <div class="nav-caption">
+                    <span>工作台</span>
+                    <button type="button" data-nav-expand>全部收起</button>
+                </div>
+            {% endif %}
             {% for item in navigation_items %}
                 {% if item.children %}
-                    <section class="nav-group nav-group-v2" data-nav-group>
-                        <button class="nav-group-trigger nav-group-trigger-v2" type="button" data-nav-trigger>
+                    <section class="nav-group nav-group-v2 is-open" data-nav-group data-nav-key="{{ item.label }}">
+                        <button class="nav-group-trigger nav-group-trigger-v2" type="button" data-nav-trigger aria-controls="nav-section-{{ forloop.counter }}">
                             <span class="nav-group-main-v2">
                                 <span class="nav-icon-v2" aria-hidden="true">
                                     {% if item.label == "映射管理" %}
@@ -51,11 +58,12 @@
                             </span>
                             <span class="nav-chevron nav-chevron-v2"></span>
                         </button>
-                        <div class="nav-group-body nav-group-body-v2">
+                        <div id="nav-section-{{ forloop.counter }}" class="nav-group-body nav-group-body-v2" aria-label="{{ item.label }}">
                             {% for child in item.children %}
                                 <a
                                     class="nav-link nav-link-v2 {% if child.is_active %}is-active{% endif %}"
                                     href="{% url child.url %}"
+                                    {% if child.is_active %}aria-current="page"{% endif %}
                                     {% if child.url == "cloudops:ssh-proxy" %}target="_blank" rel="noopener noreferrer"{% endif %}
                                 >
                                     <span class="nav-link-main-v2">
@@ -66,6 +74,8 @@
                                                 <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M3 12h18"></path><path d="M12 3a14 14 0 0 1 0 18"></path><path d="M12 3a14 14 0 0 0 0 18"></path></svg>
                                             {% elif child.url == "assets:vm-list" %}
                                                 <svg viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="7" ry="3"></ellipse><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6"></path><path d="M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"></path></svg>
+                                            {% elif child.url == "assets:service-inventory" %}
+                                                <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="7" rx="2"/><rect x="3" y="14" width="18" height="7" rx="2"/><path d="M7 6.5h2M7 17.5h2"/></svg>
                                             {% elif child.url == "assets:host-list" %}
                                                 <svg viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2"></rect><path d="M3 10h2M3 14h2M19 10h2M19 14h2M10 3v2M14 3v2M10 19v2M14 19v2"></path></svg>
                                             {% elif child.url == "assets:namespace-list" %}
@@ -105,7 +115,7 @@
                         </div>
                     </section>
                 {% else %}
-                    <a class="nav-link nav-link-v2 nav-link-root-v2 {% if item.is_active %}is-active{% endif %}" href="{% url item.url %}">
+                    <a aria-label="{{ item.label }}" title="{{ item.label }}" class="nav-link nav-link-v2 nav-link-root-v2 {% if item.is_active %}is-active{% endif %}" href="{% url item.url %}" {% if item.is_active %}aria-current="page"{% endif %}>
                         <span class="nav-link-main-v2">
                             <span class="nav-icon-v2" aria-hidden="true">
                                 <svg viewBox="0 0 24 24"><path d="M3 12l9-7 9 7"></path><path d="M6 10v10h12V10"></path></svg>
@@ -117,13 +127,47 @@
             {% endfor %}
         </nav>
 
-        <div class="sidebar-footer-v2">
-            <div class="sidebar-status-v2">
-                <div class="sidebar-status-head-v2">
-                    <span>位置信息</span>
-                    <div class="user-card-v2 user-card-sidebar-v2" data-user-menu>
+        <details class="ops-node">
+            <summary>
+                <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
+                {{ sidebar_current_node }} <span>连接详情</span>
+            </summary>
+            <dl>
+                <div><dt>内网 IP</dt><dd>{{ sidebar_private_ip }}</dd></div>
+                <div><dt>公网 IP</dt><dd>{{ sidebar_public_ip }}</dd></div>
+                <div><dt>安全基线</dt><dd>CSRF / CSP / 审计已启用</dd></div>
+                <div><dt>追踪 ID</dt><dd><code>{{ request.trace_id|default:"在线" }}</code></dd></div>
+            </dl>
+        </details>
+    </aside>
+    <script src="{% static 'js/navigation.js' %}"></script>
+
+    <main class="app-main app-main-v2">
+        <header class="app-header app-header-v2">
+            <div class="header-main-v2">
+                <button class="sidebar-toggle sidebar-toggle-v2" type="button" data-sidebar-toggle aria-label="打开导航">
+                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 5h18M3 12h18M3 19h18"/></svg>
+                </button>
+                <button type="button" class="shell-control sidebar-fold" aria-controls="console-sidebar" aria-expanded="true" title="收起侧边栏" aria-label="收起侧边栏">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="4" width="19" height="16" rx="2"/><path d="M9 4v16"/><path class="fold-arrow" d="m16.5 9-3 3 3 3"/></svg>
+                </button>
+                <span class="ops-crumb">运维控制台</span>
+                <h1>{% block page_title %}{{ page_title|default:"工作台" }}{% endblock %}</h1>
+            </div>
+            <button class="ops-search" type="button" aria-label="搜索菜单">
+                <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+                <span>搜索菜单</span><kbd>Ctrl K</kbd>
+            </button>
+            <button type="button" class="shell-control screen-toggle" aria-label="进入全屏" title="进入全屏" hidden>
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path class="enter-screen" d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/>
+                    <path class="exit-screen" d="M9 4v5H4m16 0h-5V4m0 16v-5h5M4 15h5v5"/>
+                </svg>
+            </button>
+            {% include "core/theme_toggle.html" %}
+            <div class="user-card-v2" data-user-menu>
                         <button class="user-trigger-v2" type="button" data-user-menu-trigger aria-expanded="false">
-                            <span class="user-name-v2">{{ request.user.username }}</span>
+                            <span class="ops-avatar">{{ request.user.username|first|upper }}</span><span class="user-name-v2">{{ request.user.username }}</span>
                             <span class="user-chevron-v2" aria-hidden="true"></span>
                         </button>
                         <div class="user-menu-panel-v2" hidden data-user-menu-panel>
@@ -134,29 +178,7 @@
                             </form>
                         </div>
                     </div>
-                </div>
-                <strong>{{ sidebar_current_node }}</strong>
-                <span>当前访问 IP</span>
-                <code class="sidebar-trace-v2">内网 IP: {{ sidebar_private_ip }}</code>
-                <code class="sidebar-trace-v2">公网出口 IP: {{ sidebar_public_ip }}</code>
-                <span>安全基线</span>
-                <code class="sidebar-trace-v2">CSRF / CSP / 审计已启用</code>
-                <span>追踪 ID</span>
-                <code class="sidebar-trace-v2">{{ request.trace_id|default:"在线" }}</code>
-            </div>
-        </div>
-    </aside>
 
-    <main class="app-main app-main-v2">
-        <header class="app-header app-header-v2">
-            <div class="header-main-v2">
-                <button class="sidebar-toggle sidebar-toggle-v2" type="button" data-sidebar-toggle aria-label="打开导航">
-                    <span class="sidebar-toggle-icon-v2"></span>
-                    <span class="sidebar-toggle-text-v2">打开导航</span>
-                </button>
-            </div>
-
-            <div class="header-meta-v2"></div>
         </header>
 
         {% if messages %}
@@ -169,7 +191,12 @@
 
         {% block content %}{% endblock %}
     </main>
+    <dialog class="ops-finder" aria-label="搜索菜单">
+        <div><input type="search" placeholder="搜索页面或模块" aria-label="按名称搜索" autofocus><button type="button">关闭</button></div>
+        <nav aria-label="匹配页面"></nav>
+    </dialog>
 </div>
 <script src="{% static 'js/app.js' %}?v=20260424-bsecpdash1"></script>
+<script src="{% static 'js/console.js' %}"></script>
 </body>
 </html>

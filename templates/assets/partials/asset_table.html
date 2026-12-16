@@ -1,0 +1,100 @@
+<div class="asset-scroll" tabindex="0" aria-label="{{ page_title }}列表">
+    <table class="asset-table" aria-label="{{ page_title }}">
+        <thead>
+            <tr>
+                <th scope="col">{% if vm %}虚拟机 / 宿主机{% else %}服务器 / 型号{% endif %}</th>
+                <th scope="col">{% if vm %}环境 / 状态{% else %}采购信息{% endif %}</th>
+                <th scope="col">{% if vm %}系统 / 配置{% else %}内存 / 磁盘{% endif %}</th>
+                <th scope="col">端口 / 密码</th>
+                {% if vm %}<th scope="col" class="mapping-column">外网映射</th>{% endif %}
+                <th scope="col">{% if vm %}申请人 / 用途{% else %}部门 / 用途{% endif %}</th>
+                {% if vm %}<th scope="col">开通 / 结束日期</th>{% endif %}
+                <th scope="col">操作</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for obj in object_list %}
+                <tr>
+                    <th scope="row" class="asset-id">
+                        {% if vm %}
+                            {{ obj.vm_ip|default:"-" }}
+                            <small>{{ obj.host_ip|default:"-" }}</small>
+                        {% else %}
+                            {{ obj.server_ip|default:"-" }}
+                            <small>{{ obj.model_name|default:"-" }}</small>
+                        {% endif %}
+                    </th>
+                    <td class="asset-state" data-label="{% if vm %}环境 / 状态{% else %}采购信息{% endif %}">
+                        {% if vm %}
+                            <div class="asset-tags">
+                                <span class="vm-env-pill">{{ obj.environment_label|default:"-" }}</span>
+                                <span class="vm-status-pill vm-status-{{ obj.in_use_tone }}">{{ obj.in_use_label }}</span>
+                            </div>
+                        {% else %}
+                            {{ obj.purchase_channel|default:"-" }}<small>{{ obj.purchase_date|default:"-" }}</small>
+                        {% endif %}
+                    </td>
+                    <td data-label="{% if vm %}系统 / 配置{% else %}内存 / 磁盘{% endif %}">
+                        {% if vm %}
+                            {{ obj.os_summary|default:"-" }}<small>{{ obj.spec_compact|default:"-" }}</small>
+                        {% else %}
+                            {{ obj.memory|default:"-" }} / {{ obj.disk|default:"-" }}<small>剩余可开 {{ obj.remaining_capacity|default:"-" }}</small>
+                        {% endif %}
+                    </td>
+                    <td data-label="端口 / 密码">
+                        {% if vm %}{{ obj.remote_port|default:"-" }}{% else %}{{ obj.port|default:"-" }}{% endif %}
+                        {% if vm and obj.boot_password_plaintext or not vm and obj.login_password %}
+                            <button class="asset-copy" type="button"
+                                data-copy-text="{% if vm %}{{ obj.boot_password_plaintext }}{% else %}{{ obj.login_password }}{% endif %}"
+                                data-copy-label-default="复制密码" data-copy-label-success="已复制">复制密码</button>
+                        {% else %}
+                            <small>无密码</small>
+                        {% endif %}
+                    </td>
+                    {% if vm %}
+                        <td data-label="外网映射">
+                            {% if obj.external_mappings %}
+                                <button type="button" class="vm-map-trigger" aria-expanded="false"
+                                        aria-controls="vm-map-{{ obj.pk }}" aria-label="是，查看 {{ obj.external_mappings|length }} 条外网映射">是 <span aria-hidden="true">ⓘ</span></button>
+                                <div class="vm-map-panel" id="vm-map-{{ obj.pk }}" popover="manual" role="region" aria-label="外网映射详情" tabindex="0">
+                                    <div class="vm-map-heading">外网映射 · {{ obj.external_mappings|length }} 条</div>
+                                    {% for rule in obj.external_mappings %}
+                                        <div class="vm-map-record">
+                                            <div>{{ rule.protocol }} · {{ rule.interface|default:"-" }}</div>
+                                            <code>{{ rule.public_ip }}:{{ rule.public_port }}</code> → <code>{{ rule.private_ip }}:{{ rule.private_port }}</code>
+                                        </div>
+                                    {% endfor %}
+                                </div>
+                            {% elif obj.has_external_mapping %}
+                                <span class="vm-map-yes">是</span>
+                            {% else %}
+                                <span class="table-muted">否</span>
+                            {% endif %}
+                        </td>
+                    {% endif %}
+                    <td class="asset-purpose" data-label="{% if vm %}申请人 / 用途{% else %}部门 / 用途{% endif %}">
+                        {% if vm %}{{ obj.applicant|default:"-" }}{% else %}{{ obj.department|default:"-" }}{% endif %}
+                        <small>{{ obj.purpose|default:"-" }}</small>
+                    </td>
+                    {% if vm %}
+                        <td class="asset-dates" data-label="开通 / 结束日期">
+                            {{ obj.open_date|date:"Y-m-d"|default:"-" }}
+                            <small>{{ obj.end_date|date:"Y-m-d"|default:"-" }}</small>
+                        </td>
+                    {% endif %}
+                    <td class="asset-action">
+                        {% if vm and perms.assets.change_virtualmachine %}
+                            <a href="{% url 'assets:vm-edit' obj.pk %}">编辑详情</a>
+                        {% elif not vm and perms.assets.change_physicalhost %}
+                            <a href="{% url 'assets:host-edit' obj.pk %}">编辑详情</a>
+                        {% else %}
+                            <span class="table-muted">仅查看</span>
+                        {% endif %}
+                    </td>
+                </tr>
+            {% empty %}
+                <tr class="asset-empty"><td colspan="{% if vm %}8{% else %}6{% endif %}">暂无匹配的资产记录</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>

@@ -1,6 +1,7 @@
 ﻿from types import SimpleNamespace
 
 from django.conf import settings
+from config.db_tls import mysql_tls_options
 from django.core.exceptions import ImproperlyConfigured
 
 
@@ -137,6 +138,7 @@ def _connect():
 
     cfg = _get_config()
     return pymysql.connect(
+        **mysql_tls_options("MYSQL_AUTH"),
         host=cfg["HOST"],
         port=int(cfg.get("PORT", 3306)),
         user=cfg["USER"],

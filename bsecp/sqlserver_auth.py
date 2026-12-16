@@ -4,6 +4,7 @@ from types import SimpleNamespace
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 from django.utils import timezone
+from config.db_tls import require_tls
 
 
 AUTH_QUEUE_COLUMNS = [
@@ -39,13 +40,31 @@ def _get_config():
     return cfg
 
 
+def _odbc_value(value):
+    return "{" + str(value).replace("}", "}}") + "}"
+
+
 def _connect():
+    cfg = _get_config()
+    if require_tls():
+        import pyodbc
+
+        server = f"tcp:{cfg['HOST']},{int(cfg.get('PORT', 1433))}"
+        connection = pyodbc.connect(
+            "DRIVER={ODBC Driver 18 for SQL Server};Encrypt=yes;TrustServerCertificate=no;"
+            f"SERVER={_odbc_value(server)};DATABASE={_odbc_value(cfg['NAME'])};"
+            f"UID={_odbc_value(cfg['USER'])};PWD={_odbc_value(cfg['PASSWORD'])};",
+            timeout=int(cfg.get("LOGIN_TIMEOUT", 5)),
+            autocommit=True,
+        )
+        connection.timeout = int(cfg.get("QUERY_TIMEOUT", 20))
+        return connection
+
     try:
         import pymssql
     except Exception as exc:  # pragma: no cover
         raise ImproperlyConfigured("未安装 pymssql，请先安装依赖。") from exc
 
-    cfg = _get_config()
     return pymssql.connect(
         server=f"{cfg['HOST']}:{int(cfg.get('PORT', 1433))}",
         user=cfg["USER"],
@@ -60,6 +79,9 @@ def _connect():
 
 
 def _rows_to_dict(cursor):
+    if require_tls():
+        names = [column[0] for column in cursor.description]
+        return [dict(zip(names, row)) for row in cursor.fetchall()]
     return list(cursor.fetchall())
 
 
@@ -103,7 +125,8 @@ def fetch_authorization_record_rows(search_text=""):
     params = []
     if keyword:
         like_value = f"%{keyword}%"
-        where_clause = " OR ".join([f"[{column}] LIKE %s" for column in AUTH_QUEUE_SEARCH_COLUMNS])
+        marker = "?" if require_tls() else "%s"
+        where_clause = " OR ".join([f"[{column}] LIKE {marker}" for column in AUTH_QUEUE_SEARCH_COLUMNS])
         sql += f" WHERE {where_clause}"
         params = [like_value] * len(AUTH_QUEUE_SEARCH_COLUMNS)
     sql += " ORDER BY [FId] DESC"
@@ -111,7 +134,10 @@ def fetch_authorization_record_rows(search_text=""):
     conn = _connect()
     try:
         with conn.cursor() as cursor:
-            cursor.execute(sql, tuple(params))
+            if params:
+                cursor.execute(sql, tuple(params))
+            else:
+                cursor.execute(sql)
             rows = _rows_to_dict(cursor)
     finally:
         conn.close()
@@ -163,10 +189,11 @@ def fetch_authorization_record_trend(*, days=30, success_values=(), failure_valu
     today = timezone.localdate()
     start_date = today - timedelta(days=window_days - 1)
 
-    sql = """
+    marker = "?" if require_tls() else "%s"
+    sql = f"""
         SELECT [CreateTime], [AutoAuthHandleTime], [AutoAuthHandleResult]
         FROM [OrderAutoAuthorizationQueue]
-        WHERE COALESCE([AutoAuthHandleTime], [CreateTime]) >= DATEADD(day, %s, CONVERT(date, GETDATE()))
+        WHERE COALESCE([AutoAuthHandleTime], [CreateTime]) >= DATEADD(day, {marker}, CONVERT(date, GETDATE()))
     """
 
     conn = _connect()

@@ -14,7 +14,7 @@
 - Sensitive data protection:
   - Added encrypted secret store model: `core.EncryptedSecret`.
   - Added secret encryption utilities (`core/security.py`, `core/secret_store.py`).
-  - Asset forms now do no password re-display and persist encrypted values.
+  - Qualification form tests cover password masking. VM credentials require separate remediation. See the [2026-12-16 review](ITSM-security-2026-12-16.md).
   - Audit serialization switched to whitelist + sensitive field exclusion.
 - Transport and external calls:
   - JumpServer token request changed from query to JSON body.

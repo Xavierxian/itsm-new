@@ -430,9 +430,9 @@
         state.model.plotHeight = state.model.height - state.model.padding.top - state.model.padding.bottom;
 
         var model = state.model;
-        ctx.strokeStyle = "#dbe5f2";
+        ctx.strokeStyle = document.documentElement.dataset.theme === "dark" ? "#33445a" : "#dbe5f2";
         ctx.lineWidth = 1;
-        ctx.fillStyle = "#7086a2";
+        ctx.fillStyle = document.documentElement.dataset.theme === "dark" ? "#abbcd1" : "#7086a2";
         ctx.font = "12px sans-serif";
 
         for (var i = 0; i <= axis.ticks; i += 1) {
@@ -449,7 +449,8 @@
         var failurePoints = buildPoints(model, "failure");
         var pendingPoints = buildPoints(model, "pending");
 
-        drawSeries(ctx, model, successPoints, "#25b466", "rgba(37, 180, 102, 0.12)", progress);
+        var successColor = document.documentElement.dataset.theme === "dark" ? "#79acff" : "#2865df";
+        drawSeries(ctx, model, successPoints, successColor, "rgba(40, 101, 223, 0.09)", progress);
         drawSeries(ctx, model, failurePoints, "#ef4a4a", "rgba(239, 74, 74, 0.08)", progress);
         drawSeries(ctx, model, pendingPoints, "#f39a14", "", progress);
 
@@ -467,7 +468,7 @@
 
             var hoverRow = model.rows[state.hoverIndex];
             [
-                { y: chartYForValue(model, hoverRow.success), color: "#25b466" },
+                { y: chartYForValue(model, hoverRow.success), color: successColor },
                 { y: chartYForValue(model, hoverRow.failure), color: "#ef4a4a" },
                 { y: chartYForValue(model, hoverRow.pending), color: "#f39a14" },
             ].forEach(function (item) {
@@ -484,7 +485,7 @@
             });
         }
 
-        ctx.fillStyle = "#667d99";
+        ctx.fillStyle = document.documentElement.dataset.theme === "dark" ? "#abbcd1" : "#667d99";
         ctx.font = "12px sans-serif";
         var labelIndexes = [0, Math.floor((model.count - 1) / 2), model.count - 1];
         var printed = {};
@@ -519,7 +520,7 @@
             return;
         }
 
-        var duration = 1100;
+        var duration = 380;
         var startedAt = null;
         state.animationProgress = 0;
         drawTrendChart(0);
@@ -664,9 +665,6 @@
             .slice(0, 10)
             .map(function (item) {
                 var entries = Array.isArray(item.alerts) ? item.alerts : [];
-                var rootAlert = entries.find(function (entry) {
-                    return entry.metric_key === "root_usage";
-                }) || entries[0];
                 var tags = entries
                     .slice(0, 3)
                     .map(function (entry) {
@@ -685,7 +683,6 @@
                     '</p>' +
                     '<div class="dashboard-alert-tags-v3">' +
                     tags +
-                    (rootAlert ? '<span class="dashboard-alert-tag-v3 is-root">ROOT\u5206\u533a: ' + formatNumber(rootAlert.value, 1) + '%</span>' : '') +
                     '</div>' +
                     '</article>'
                 );
@@ -736,7 +733,12 @@
     function bindAlertEvents() {
         if (refreshBtn) {
             refreshBtn.addEventListener("click", function () {
-                loadAlerts();
+                refreshBtn.disabled = true;
+                alertListNode.setAttribute("aria-busy", "true");
+                loadAlerts().finally(function () {
+                    refreshBtn.disabled = false;
+                    alertListNode.removeAttribute("aria-busy");
+                });
             });
         }
 
@@ -790,6 +792,7 @@
     startTrendAnimation();
     loadAlerts();
 
+    window.addEventListener("itsm:themechange", function () { drawTrendChart(); });
     window.addEventListener("resize", debounce(function () {
         hideTrendTooltip();
         drawTrendChart();

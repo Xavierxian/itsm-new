@@ -13,6 +13,8 @@
     var refreshBtn = document.getElementById("hostmon-refresh-btn");
     var searchInput = document.getElementById("hostmon-search");
     var tableBody = document.getElementById("hostmon-table-body");
+    var updatedNode = document.getElementById("monitor-updated");
+    var resetFilter = document.getElementById("monitor-reset");
     var filterCards = document.querySelectorAll("[data-hostmon-filter]");
     var filterIndicator = document.getElementById("hostmon-filter-indicator");
     var sortButtons = document.querySelectorAll("[data-hostmon-sort-key]");
@@ -230,10 +232,13 @@
     }
 
     function updateCardFilterUI() {
+        resetFilter.hidden = !state.activeCardFilter;
         if (filterCards && filterCards.length) {
             Array.prototype.forEach.call(filterCards, function (card) {
                 var key = card.getAttribute("data-hostmon-filter") || "";
-                card.classList.toggle("is-active", !!key && key === state.activeCardFilter);
+                var selected = !!key && key === state.activeCardFilter;
+                card.classList.toggle("is-active", selected);
+                card.setAttribute("aria-pressed", String(selected));
             });
         }
 
@@ -530,6 +535,7 @@
                 var targetsPayload = results[2] || {};
 
                 updateSummary(dataPayload, alertsPayload, targetsPayload);
+                updatedNode.textContent = "更新于 " + nowText();
 
                 var warnings = Array.isArray(dataPayload.errors) ? dataPayload.errors : [];
                 if (warnings.length) {
@@ -539,13 +545,29 @@
                 }
             })
             .catch(function (error) {
+                updatedNode.textContent = "更新失败";
+                page.querySelectorAll(".ops-skeleton").forEach(function (node) {
+                    node.className = "empty-inline";
+                    node.textContent = "未能加载数据，请刷新重试";
+                });
                 setNotice("error", error.message || "刷新失败");
             });
     }
 
+    resetFilter.addEventListener("click", function () {
+        state.activeCardFilter = "";
+        updateCardFilterUI();
+        renderHostTable();
+    });
+
     if (refreshBtn) {
         refreshBtn.addEventListener("click", function () {
-            refreshAll(true);
+            refreshBtn.disabled = true;
+            refreshBtn.setAttribute("aria-busy", "true");
+            refreshAll(true).finally(function () {
+                refreshBtn.disabled = false;
+                refreshBtn.removeAttribute("aria-busy");
+            });
         });
     }
 

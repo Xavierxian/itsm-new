@@ -1,0 +1,398 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}服务扫描 | ITSM 平台{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="{% static 'css/inventory.css' %}">
+<section id="service-console" data-api="{% url 'assets:service-inventory' %}api/" data-scan="{{ can_scan|yesno:'yes,no' }}">
+    {% csrf_token %}
+    <div class="inventory-shell">
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true"><i data-lucide="server-cog"></i></span>
+          <select id="inventoryHostType" aria-label="主机类型" autocomplete="off">
+            <option value="linux" selected>Linux 主机</option>
+            <option value="windows" disabled>Windows 主机（暂未支持）</option>
+          </select>
+        </div>
+        <nav class="view-switch" aria-label="工作区切换">
+          <button class="view-option active" id="assetViewButton" type="button" aria-pressed="true" title="单机查看">
+            <i data-lucide="server"></i><span class="mode-label">单机查看</span>
+          </button>
+          <button class="view-option" id="batchViewButton" type="button" aria-pressed="false" title="全量清单">
+            <i data-lucide="table-properties"></i><span class="mode-label">全量清单</span>
+          </button>
+        </nav>
+        <div class="topbar-actions">
+          <div class="health-state" id="healthState" title="数据库连接状态">
+            <span class="health-dot"></span>
+            <span id="healthLabel">正在检查</span>
+          </div>
+          <span class="read-only-tag"><i data-lucide="shield-check"></i>{% if can_scan %}只读采集{% else %}仅查看{% endif %}</span>
+        </div>
+      </header>
+
+      <section class="metrics" aria-label="资产概览">
+        <div class="metric">
+          <i data-lucide="monitor-up"></i>
+          <div><strong id="totalAssets">--</strong><span>Linux 资产</span></div>
+        </div>
+        <div class="metric">
+          <i data-lucide="list-filter"></i>
+          <div><strong id="pageAssets">--</strong><span>当前列表</span></div>
+        </div>
+        <div class="metric">
+          <i data-lucide="blocks"></i>
+          <div><strong id="serviceCount">--</strong><span>已注册服务</span></div>
+        </div>
+        <div class="metric">
+          <i data-lucide="radio-tower"></i>
+          <div><strong id="portCount">--</strong><span>监听端口</span></div>
+        </div>
+        <div class="connection-overview" aria-label="全部 Linux 主机 SSH 连接测试">
+          <div class="connection-controls">
+            <button class="inv-primary-button" id="testAllConnectionsButton" type="button" title="测试数据库中全部 Linux 主机的 SSH 登录，不受搜索和分页影响"><i data-lucide="plug-zap"></i><span>测试全部主机</span></button>
+            <div class="connection-count"><span>连接正常</span><strong id="connectionSuccessCount">--</strong></div>
+            <button class="connection-count connection-failures" id="connectionFailuresButton" type="button" aria-haspopup="dialog" aria-controls="failureDialog" title="查看待处理明细" disabled><span>待处理 ↗</span><strong id="connectionFailureCount">--</strong></button>
+          </div>
+          <div class="connection-progress"><span id="connectionProgressLabel" aria-live="polite">尚未测试 · 全部 Linux 资产 · 验证 SSH 登录</span><progress id="connectionProgress" value="0" max="1" aria-label="主机连接测试进度"></progress></div>
+        </div>
+        <div class="metric-context" id="metricContext">请选择一台资产查看实时状态</div>
+      </section>
+
+      <div class="workspace">
+        <section class="asset-pane" aria-labelledby="assetTitle">
+          <div class="pane-header">
+            <div>
+              <h2 id="assetTitle">资产列表</h2>
+              <p id="assetCountLabel">等待加载</p>
+            </div>
+            <button class="icon-button" id="refreshAssetsButton" type="button" title="刷新资产" aria-label="刷新资产">
+              <i data-lucide="refresh-cw"></i>
+            </button>
+          </div>
+
+          <form class="filters" id="filterForm">
+            <label class="search-field" for="assetSearch">
+              <i data-lucide="search"></i>
+              <input id="assetSearch" name="search" type="search" placeholder="搜索 IP、申请人或部门" autocomplete="off">
+            </label>
+            <select id="osFilter" name="operating_system" aria-label="操作系统">
+              <option value="">全部系统</option>
+              {% for os in systems %}<option value="{{ os }}">{{ os }}</option>{% endfor %}
+            </select>
+            <select id="statusFilter" name="usage_status" aria-label="使用状态">
+              <option value="">全部状态</option>
+              <option value="在用">在用</option>
+              <option value="停用">停用</option>
+            </select>
+          </form>
+
+          <div class="table-scroll inv-asset-table-scroll">
+            <table class="inv-data-table inv-asset-table">
+              <thead>
+                <tr>
+                  <th>虚拟机 IP</th>
+                  <th>系统</th>
+                  <th>申请人</th>
+                  <th>状态</th>
+                </tr>
+              </thead>
+              <tbody id="assetRows"></tbody>
+            </table>
+            <div class="table-state" id="assetTableState">
+              <span class="spinner" aria-hidden="true"></span>
+              <span>正在读取资产</span>
+            </div>
+          </div>
+
+          <footer class="pagination">
+            <span id="paginationLabel">--</span>
+            <div class="pagination-actions">
+              <button class="icon-button" id="previousPage" type="button" title="上一页" aria-label="上一页" disabled>
+                <i data-lucide="chevron-left"></i>
+              </button>
+              <button class="icon-button" id="nextPage" type="button" title="下一页" aria-label="下一页" disabled>
+                <i data-lucide="chevron-right"></i>
+              </button>
+            </div>
+          </footer>
+        </section>
+
+        <section class="detail-pane" aria-live="polite">
+          <div class="empty-detail" id="emptyDetail">
+            <div class="empty-icon"><i data-lucide="server"></i></div>
+            <h2>选择一台 Linux 资产</h2>
+            <p>资产详情和实时服务将显示在这里</p>
+          </div>
+
+          <div class="detail-content hidden" id="detailContent">
+            <div class="detail-header">
+              <div class="detail-title">
+                <div class="status-beacon" id="connectionBeacon"></div>
+                <div>
+                  <div class="title-line">
+                    <h2 id="detailIp">--</h2>
+                    <span class="os-tag" id="detailOs">--</span>
+                  </div>
+                  <p id="detailSubtitle">--</p>
+                </div>
+              </div>
+              <div class="detail-actions">
+                <button class="inv-secondary-button" id="testConnectionButton" type="button">
+                  <i data-lucide="plug-zap"></i><span>测试连接</span>
+                </button>
+                <button class="inv-primary-button" id="scanButton" type="button">
+                  <i data-lucide="scan-search"></i><span>扫描服务</span>
+                </button>
+              </div>
+            </div>
+
+            <dl class="asset-facts" id="assetFacts"></dl>
+
+            <div class="scan-toolbar">
+              <div class="segmented" role="tablist" aria-label="服务视图">
+                <button class="segment active" id="servicesTab" type="button" role="tab" aria-selected="true">
+                  服务与进程 <span id="servicesTabCount">0</span>
+                </button>
+                <button class="segment" id="portsTab" type="button" role="tab" aria-selected="false">
+                  未归属端口 <span id="portsTabCount">0</span>
+                </button>
+              </div>
+              <div class="scan-meta" id="scanMeta">尚未扫描</div>
+            </div>
+
+            <div class="service-tools" id="serviceTools">
+              <label class="search-field compact" for="serviceSearch">
+                <i data-lucide="search"></i>
+                <input id="serviceSearch" type="search" placeholder="筛选服务、进程或端口" autocomplete="off">
+              </label>
+              <select id="serviceRuntimeFilter" aria-label="服务运行状态">
+                <option value="">全部运行状态</option>
+                <option value="running">运行中（服务）</option>
+                <option value="listening">运行中（监听）</option>
+                <option value="stopped">已停止</option>
+                <option value="failed">启动失败</option>
+                <option value="exited">已执行退出</option>
+                <option value="starting">启动中</option>
+                <option value="stopping">停止中</option>
+                <option value="template">服务模板</option>
+                <option value="unknown">状态未知</option>
+              </select>
+              <label class="checkbox-control">
+                <input id="autoStartOnly" type="checkbox">
+                <span>仅自启动</span>
+              </label>
+            </div>
+
+            <div class="scan-area">
+              <div class="table-scroll" id="servicesView">
+                <table class="inv-data-table service-table">
+                  <thead>
+                    <tr>
+                      <th>服务 / 进程</th>
+                      <th>运行状态</th>
+                      <th>自启动</th>
+                      <th>PID</th>
+                      <th>监听端口</th>
+                    </tr>
+                  </thead>
+                  <tbody id="serviceRows"></tbody>
+                </table>
+              </div>
+
+              <div class="table-scroll hidden" id="portsView">
+                <table class="inv-data-table port-table">
+                  <thead>
+                    <tr>
+                      <th>协议</th>
+                      <th>监听地址</th>
+                      <th>端口</th>
+                      <th>进程</th>
+                      <th>PID</th>
+                    </tr>
+                  </thead>
+                  <tbody id="unmatchedPortRows"></tbody>
+                </table>
+              </div>
+
+              <div class="scan-state" id="scanState">
+                <i data-lucide="radar"></i>
+                <span>点击“扫描服务”读取实时状态</span>
+              </div>
+            </div>
+
+            <footer class="pagination detail-pagination" id="detailPagination">
+              <span id="detailPaginationLabel">0-0 / 0</span>
+              <div class="pagination-actions">
+                <button class="icon-button" id="previousDetailPage" type="button" title="上一页" aria-label="上一页" disabled>
+                  <i data-lucide="chevron-left"></i>
+                </button>
+                <button class="icon-button" id="nextDetailPage" type="button" title="下一页" aria-label="下一页" disabled>
+                  <i data-lucide="chevron-right"></i>
+                </button>
+              </div>
+            </footer>
+
+            <div class="warning-strip hidden" id="warningStrip">
+              <i data-lucide="triangle-alert"></i>
+              <span id="warningText"></span>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <div class="batch-workspace hidden" id="batchWorkspace">
+        <section class="batch-pane" aria-labelledby="batchTitle">
+          <header class="batch-header">
+            <div>
+              <h2 id="batchTitle">全量服务清单</h2>
+              <p id="batchSubtitle">尚未执行全量扫描</p>
+            </div>
+            <div class="batch-header-actions">
+              <button class="inv-secondary-button" id="exportBatchButton" type="button" disabled>
+                <i data-lucide="download"></i><span>导出 Excel</span>
+              </button>
+              <button class="inv-primary-button" id="startBatchButton" type="button">
+                <i data-lucide="scan-line"></i><span>扫描全部 Linux 主机</span>
+              </button>
+            </div>
+          </header>
+
+          <section class="batch-summary" aria-label="扫描进度">
+            <div class="progress-block">
+              <div class="progress-copy">
+                <strong id="batchProgressLabel">等待扫描</strong>
+                <span id="batchProgressDetail">0 / 0 台</span>
+              </div>
+              <progress id="batchProgress" value="0" max="1"></progress>
+            </div>
+            <div class="batch-stat">
+              <span>成功主机</span><strong id="batchSuccessCount">0</strong>
+            </div>
+            <button class="batch-stat failure-stat" id="failedHostsButton" type="button" aria-haspopup="dialog" aria-controls="failureDialog" title="点击查看失败主机及完整错误" disabled>
+              <span>失败主机 ↗</span><strong id="batchFailureCount">0</strong>
+            </button>
+            <div class="batch-stat risk-stat">
+              <span>风险项</span><strong id="batchRiskCount">0</strong>
+            </div>
+            <div class="batch-stat">
+              <span>清单记录</span><strong id="batchRowCount">0</strong>
+            </div>
+          </section>
+
+          <form class="batch-tools" id="batchFilterForm">
+            <label class="search-field" for="batchSearch">
+              <i data-lucide="search"></i>
+              <input id="batchSearch" type="search" placeholder="搜索 IP、服务名称、进程或端口" autocomplete="off">
+            </label>
+            <select id="batchRuntimeFilter" aria-label="服务运行状态">
+              <option value="">全部运行状态</option>
+              <option value="running">运行中（服务）</option>
+              <option value="listening">运行中（监听）</option>
+              <option value="stopped">已停止</option>
+              <option value="failed">启动失败</option>
+              <option value="exited">已执行退出</option>
+              <option value="starting">启动中</option>
+              <option value="stopping">停止中</option>
+              <option value="template">服务模板</option>
+              <option value="unknown">状态未知</option>
+            </select>
+            <select id="batchRiskFilter" aria-label="智能风险">
+              <option value="">全部风险状态</option>
+              <option value="risky">仅风险项</option>
+              <option value="high">高风险</option>
+              <option value="medium">中风险</option>
+              <option value="low">低风险</option>
+              <option value="none">未发现默认端口风险</option>
+              <option value="unknown">未判断</option>
+            </select>
+            <select id="batchStatusFilter" aria-label="扫描结果">
+              <option value="">全部结果</option>
+              <option value="success">扫描成功</option>
+              <option value="failed">扫描失败</option>
+            </select>
+            <select id="batchAutoStartFilter" aria-label="自启动状态">
+              <option value="">全部启动状态</option>
+              <option value="true">已启用自启动</option>
+              <option value="false">未启用自启动</option>
+            </select>
+          </form>
+
+          <div class="table-scroll batch-table-scroll">
+            <table class="inv-data-table batch-table">
+              <thead>
+                <tr>
+                  <th>虚拟机 IP</th>
+                  <th>系统</th>
+                  <th>服务 / 进程</th>
+                  <th>运行状态</th>
+                  <th>自启动</th>
+                  <th>监听端口</th>
+                  <th>端口号</th>
+                  <th>智能风险</th>
+                  <th>扫描结果</th>
+                </tr>
+              </thead>
+              <tbody id="batchRows"></tbody>
+            </table>
+            <div class="table-state batch-table-state" id="batchTableState">
+              <i data-lucide="table-properties"></i>
+              <span>点击“扫描全部 Linux 主机”生成清单</span>
+            </div>
+          </div>
+
+          <footer class="pagination">
+            <span id="batchPaginationLabel">0-0 / 0</span>
+            <div class="pagination-actions">
+              <button class="icon-button" id="previousBatchPage" type="button" title="上一页" aria-label="上一页" disabled>
+                <i data-lucide="chevron-left"></i>
+              </button>
+              <button class="icon-button" id="nextBatchPage" type="button" title="下一页" aria-label="下一页" disabled>
+                <i data-lucide="chevron-right"></i>
+              </button>
+            </div>
+          </footer>
+        </section>
+      </div>
+    </div>
+
+    <dialog id="inventoryConfirm" aria-labelledby="inventoryConfirmTitle" aria-describedby="inventoryConfirmText">
+      <div class="confirm-heading">
+        <h2 id="inventoryConfirmTitle"></h2>
+        <button type="button" class="icon-button" data-dismiss aria-label="关闭"><i data-lucide="x"></i></button>
+      </div>
+      <p id="inventoryConfirmText"></p>
+      {% if can_use_history %}
+      <label id="historyOption" hidden>
+        <input type="checkbox" id="useHostHistory">
+        <span>信任本机 Xshell 已保存的主机公钥，仅在 IP、端口和独立公钥完全一致时自动登记。</span>
+      </label>
+      {% endif %}
+      <div class="confirm-actions">
+        <button type="button" class="inv-secondary-button" data-dismiss autofocus>取消</button>
+        <button type="button" class="inv-primary-button" data-approve></button>
+      </div>
+    </dialog>
+
+    <dialog class="failure-dialog" id="failureDialog" aria-labelledby="failureTitle" aria-describedby="failureSummary">
+      <header class="failure-header">
+        <div><h2 id="failureTitle">失败主机明细</h2><p id="failureSummary">正在加载</p></div>
+        <button class="icon-button" id="closeFailureButton" type="button" aria-label="关闭失败主机明细" autofocus><i data-lucide="x"></i></button>
+      </header>
+      <div class="failure-list" id="failureList" aria-live="polite" aria-busy="false"></div>
+      <footer class="pagination">
+        <span id="failurePaginationLabel">--</span>
+        <div class="pagination-actions">
+          <button class="inv-secondary-button" id="refreshFailuresButton" type="button">刷新明细</button>
+          <button class="icon-button" id="previousFailurePage" type="button" aria-label="失败主机上一页" disabled><i data-lucide="chevron-left"></i></button>
+          <button class="icon-button" id="nextFailurePage" type="button" aria-label="失败主机下一页" disabled><i data-lucide="chevron-right"></i></button>
+        </div>
+      </footer>
+    </dialog>
+
+    <div class="inv-toast-region" id="toastRegion" aria-live="assertive"></div>
+
+</section>
+<script defer src="{% static 'js/inventory-icons.js' %}"></script>
+<script defer src="{% static 'js/inventory.js' %}"></script>
+{% endblock %}

@@ -242,3 +242,43 @@ class PurchaseDetail(models.Model):
         return f"明细-{self.pk}"
 
 
+class ServiceInventoryJob(models.Model):
+    id = models.UUIDField(primary_key=True, editable=False)
+    kind = models.CharField(max_length=16, db_index=True)
+    operator = models.CharField(max_length=150)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    completed_at = models.DateTimeField(null=True)
+    total_hosts = models.PositiveIntegerField()
+    interrupted = models.BooleanField(default=False)
+
+    class Meta:
+        default_permissions = ("view", "change")
+        verbose_name = "服务扫描"
+        ordering = ["-created_at"]
+
+
+class ServiceInventoryResult(models.Model):
+    job = models.ForeignKey(ServiceInventoryJob, related_name="results", on_delete=models.CASCADE)
+    asset_id = models.PositiveIntegerField()
+    successful = models.BooleanField()
+    payload = models.JSONField()
+    counts = models.JSONField(default=dict)
+
+    class Meta:
+        default_permissions = ()
+        verbose_name = "服务扫描结果"
+        unique_together = (("job", "asset_id"),)
+        ordering = ["asset_id"]
+
+
+class InventoryHostKey(models.Model):
+    endpoint = models.CharField(max_length=64, primary_key=True)
+    fingerprint = models.CharField(max_length=64)
+    key_algorithm = models.CharField(max_length=64, blank=True, default="")
+    approved_by = models.CharField(max_length=150)
+    approved_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        default_permissions = ()
+        verbose_name = "服务扫描主机指纹"

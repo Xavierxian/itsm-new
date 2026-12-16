@@ -5,9 +5,12 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>403 无权限访问 | ITSM</title>
+    <script src="{% static 'js/theme.js' %}"></script>
     <link rel="stylesheet" href="{% static 'css/error403.css' %}?v=20260424-403-center1">
+    <link rel="stylesheet" href="{% static 'css/theme.css' %}">
 </head>
 <body>
+{% include "core/theme_toggle.html" %}
 <main class="page-403">
     <section class="card-403">
         <section class="main-403">

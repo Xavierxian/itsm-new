@@ -18,7 +18,7 @@ SENSITIVE_FIELD_NAMES = {
     "access_key_secret",
     "authorization",
 }
-SENSITIVE_KEYWORDS = ("password", "secret", "token", "key", "authorization")
+SENSITIVE_KEYWORDS = ("password", "secret", "token", "key", "authorization", "cookie", "session", "ciphertext", "passwd", "pwd", "密码", "密钥", "口令")
 SENSITIVE_QUERY_PATTERN = re.compile(
     r"((?:password|secret|token|key|authorization)[^=&\s]{0,32}=)([^&\s]+)",
     flags=re.IGNORECASE,
@@ -34,25 +34,18 @@ def redact_text(value):
     text = str(value or "")
     if not text:
         return text
+    text = re.sub(r"(?i)(://)[^/\s@]+@", r"\1***@", text)
+    text = re.sub(r"(?i)\b(?:bearer|basic)\s+\S+", "[REDACTED]", text)
+    text = re.sub(r"""(?i)((?:password|passwd|pwd|secret|token|api_key|authorization|cookie|sessionid|密码|密钥|口令)["']?\s*[:=：]\s*)(?:"[^"]*"|'[^']*'|[^&,\n]+)""", r"\1***", text)
     return SENSITIVE_QUERY_PATTERN.sub(r"\1***", text)
 
 
 def redact_mapping(payload):
-    if not isinstance(payload, dict):
-        return payload
-    sanitized = {}
-    for key, value in payload.items():
-        if _looks_sensitive(key):
-            sanitized[key] = "***"
-            continue
-        if isinstance(value, dict):
-            sanitized[key] = redact_mapping(value)
-            continue
-        if isinstance(value, (list, tuple)):
-            sanitized[key] = [redact_text(item) for item in value]
-            continue
-        sanitized[key] = redact_text(value)
-    return sanitized
+    if isinstance(payload, dict):
+        return {k: "***" if _looks_sensitive(k) else redact_mapping(v) for k, v in payload.items()}
+    if isinstance(payload, (list, tuple)):
+        return [redact_mapping(item) for item in payload]
+    return redact_text(payload) if isinstance(payload, str) else payload
 
 
 def is_sensitive_field(field_name):

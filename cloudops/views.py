@@ -336,6 +336,7 @@ class BastionCredentialPasswordAPIView(BastionAPIViewBase):
                 if not credential_id:
                     raise JumpServerAPIError("未查询到可修改的凭据ID，请先检查主机凭据", status_code=404)
 
+            request._audit_target = f"凭据 #{credential_id[:80]}"
             client.modify_credential_password(credential_id=credential_id, password=password)
             log_operation(
                 user=request.user,
@@ -376,6 +377,7 @@ class BastionHostUserAuthAPIView(BastionAPIViewBase):
             if not user_id:
                 raise JumpServerAPIError("缺少 user_id，无法添加授权", status_code=400)
 
+            request._audit_target = f"主机 #{host_id} / 用户 #{user_id[:80]}"
             self._client().add_user_auth(host_id=host_id, user_id=user_id)
             log_operation(
                 user=request.user,
@@ -421,9 +423,11 @@ class SSHProxyRedirectView(LoginRequiredMixin, PermissionRequiredMixin, View):
             )
         except JumpServerAPIError as exc:
             messages.error(request, f"免登录跳转失败：{exc}")
+            request._audit_failed = True
             return redirect("cloudops:bastion-list")
         except Exception:
             logger.exception("Failed to build JumpServer oauth redirect url")
             messages.error(request, "免登录跳转失败，请稍后再试。")
+            request._audit_failed = True
             return redirect("cloudops:bastion-list")
         return redirect(redirect_url)

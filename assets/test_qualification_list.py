@@ -57,6 +57,18 @@ class QualificationManagementListViewTests(SimpleTestCase):
         self.assertFalse(expiry_cells[1]["is_expired"])
         self.assertFalse(expiry_cells[2]["is_expired"])
 
+    def test_days_left_matches_expiry_filter_boundaries(self):
+        today = timezone.localdate()
+        objects = [
+            self._qualification(today + timedelta(days=days) if days is not None else None)
+            for days in (-1, 0, 30, 31, None)
+        ]
+        rows = QualificationManagementListView().get_rows(objects)
+        self.assertEqual(
+            [row["fields"]["expire_date"]["days_left"] for row in rows],
+            [None, 0, 30, None, None],
+        )
+
     def _qualification(self, expire_date):
         return SimpleNamespace(
             pk=1,

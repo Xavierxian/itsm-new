@@ -6,12 +6,18 @@ django-csp>=4,<5
 celery>=5.6,<6
 redis>=7,<8
 python-dotenv>=1.0,<2
-PyMySQL>=1.1,<2
+PyMySQL>=1.2.4,<2
+pyodbc>=5.2,<6
+certifi
 pymssql>=2.3,<3
 argon2-cffi>=25,<26
 requests>=2.32,<3
-cryptography>=43,<46
-pyOpenSSL>=25,<26
+cryptography==51.0.1
+pyOpenSSL==26.5.1
 whitenoise>=6.8,<7
 waitress>=3.0,<4
 gunicorn>=23,<24; platform_system != "Windows"
+
+paramiko==5.1.0
+pydantic>=2.10,<3
+openpyxl>=3.1,<4

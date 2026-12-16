@@ -1,0 +1,8 @@
+<div class="editor-actions">
+    {% if show_delete_button %}
+        <button class="danger-button js-action-trigger" type="button" data-action="delete" data-label="{{ delete_label|default:'删除' }}">{{ delete_label|default:"删除" }}</button>
+    {% endif %}
+    <span class="edit-audit">操作将记入审计日志</span>
+    <a class="secondary-button" href="{{ request.META.HTTP_REFERER|default:request.path }}">返回</a>
+    <button class="primary-button js-action-trigger" type="button" data-action="submit" data-label="{{ submit_label|default:'保存' }}">{{ submit_label|default:'保存' }}</button>
+</div>

@@ -15,6 +15,7 @@ import pymysql
 import requests
 from requests.adapters import HTTPAdapter
 from django.conf import settings
+from config.db_tls import mysql_tls_options
 from pymysql.cursors import DictCursor
 
 from assets.models import VirtualMachine
@@ -1029,6 +1030,7 @@ def _k8s_query_all(query: str, params: tuple[Any, ...] | None = None) -> list[di
     connection = None
     try:
         connection = pymysql.connect(
+            **mysql_tls_options("MONITORING_K8S_DB"),
             host=config["host"],
             port=config["port"],
             user=config["user"],

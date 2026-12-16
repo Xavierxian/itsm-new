@@ -4,16 +4,7 @@
 {% block title %}{{ page_title }} | ITSM 平台{% endblock %}
 
 {% block content %}
-<style>
-    .k8smon-main-v2 {
-        align-items: start;
-    }
-
-    .k8smon-main-v2 > .k8smon-panel-v2 {
-        height: auto;
-        align-self: start;
-    }
-</style>
+<link rel="stylesheet" href="{% static 'css/cluster.css' %}">
 <section
     class="surface-card surface-card-spacious subpage-panel-v2 k8smon-page-v2"
     data-k8smon-page
@@ -27,57 +18,48 @@
     data-default-refresh-seconds="{{ default_refresh_seconds }}"
     data-default-trend-hours="{{ default_trend_hours }}"
 >
-    <div class="k8smon-head-v2">
-        <div>
-            <h3>{{ page_title }}</h3>
-            <p>{{ page_description }}</p>
-        </div>
-        <div class="k8smon-actions-v2">
-            <label class="hostmon-field-inline-v2">
-                <span>刷新周期</span>
+    <section class="monitor-overview cluster-overview" aria-label="集群概览">
+        <header class="monitor-header">
+            <div class="monitor-caption">
+                <h2>集群概览</h2>
+                <span>数据时间 <time id="k8smon-updated-at">--</time></span>
+            </div>
+            <div class="monitor-settings">
+                <label for="k8smon-refresh-interval">刷新周期</label>
                 <select id="k8smon-refresh-interval">
                     <option value="30">30 秒</option>
                     <option value="{{ default_refresh_seconds }}" selected>{{ default_refresh_seconds }} 秒</option>
                     <option value="120">120 秒</option>
                 </select>
-            </label>
-            <button id="k8smon-refresh-btn" class="primary-button" type="button">立即刷新</button>
+                <button id="k8smon-refresh-btn" class="primary-button" type="button">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a8 8 0 1 0-1 7M20 4v6h-6"/></svg>刷新
+                </button>
+            </div>
+        </header>
+        <div class="cluster-stats">
+            <div class="cluster-capacity">
+                <div>CPU 已用 / 总量（核）<span id="cluster-cpu-rate">--</span></div>
+                <div><strong id="k8smon-used-cpu-total">--</strong> / <span id="k8smon-total-cpu">--</span></div>
+                <progress id="cluster-cpu-bar" aria-label="CPU 使用率" max="100" value="0"></progress>
+            </div>
+            <div class="cluster-capacity">
+                <div>内存已用 / 总量（GB）<span id="cluster-mem-rate">--</span></div>
+                <div><strong id="k8smon-used-mem-total">--</strong> / <span id="k8smon-total-mem">--</span></div>
+                <progress id="cluster-mem-bar" aria-label="内存使用率" max="100" value="0"></progress>
+            </div>
+            <div class="cluster-count">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h18v7H3zM3 14h18v7H3zM6 6.5h2m-2 11h2"/></svg>
+                <span>节点</span><strong id="k8smon-total-nodes">--</strong>
+            </div>
+            <div class="cluster-count">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>
+                <span>命名空间</span><strong id="k8smon-total-namespaces">--</strong>
+            </div>
+            <div class="cluster-count">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10"/></svg>
+                <span>Pod 总数</span><strong id="k8smon-total-pods">--</strong>
+            </div>
         </div>
-    </div>
-
-    <section class="k8smon-summary-grid-v2" aria-label="K8S 汇总">
-        <article class="k8smon-summary-card-v2">
-            <span>集群总 CPU</span>
-            <strong id="k8smon-total-cpu">--</strong>
-        </article>
-        <article class="k8smon-summary-card-v2">
-            <span>集群总内存</span>
-            <strong id="k8smon-total-mem">--</strong>
-        </article>
-        <article class="k8smon-summary-card-v2">
-            <span>节点数</span>
-            <strong id="k8smon-total-nodes">--</strong>
-        </article>
-        <article class="k8smon-summary-card-v2">
-            <span>命名空间</span>
-            <strong id="k8smon-total-namespaces">--</strong>
-        </article>
-        <article class="k8smon-summary-card-v2">
-            <span>POD 总数</span>
-            <strong id="k8smon-total-pods">--</strong>
-        </article>
-        <article class="k8smon-summary-card-v2">
-            <span>已使用 CPU 总数</span>
-            <strong id="k8smon-used-cpu-total">--</strong>
-        </article>
-        <article class="k8smon-summary-card-v2">
-            <span>已使用内存总数</span>
-            <strong id="k8smon-used-mem-total">--</strong>
-        </article>
-        <article class="k8smon-summary-card-v2 is-time">
-            <span>数据时间</span>
-            <strong id="k8smon-updated-at">--</strong>
-        </article>
     </section>
 
     <div id="k8smon-notice" class="hostmon-notice-v2" hidden></div>
@@ -85,34 +67,29 @@
     <div class="k8smon-main-v2">
         <section class="k8smon-panel-v2">
             <div class="k8smon-toolbar-v2">
-                <label class="k8smon-search-v2">
-                    <span>命名空间搜索</span>
-                    <input id="k8smon-search" type="search" placeholder="输入 namespace 过滤">
-                </label>
-                <div class="k8smon-toolbar-meta-v2">
-                    <span>总计: <strong id="k8smon-namespace-count">--</strong></span>
-                </div>
+                <h4>命名空间 <span id="k8smon-namespace-count">--</span></h4>
+                <input id="k8smon-search" type="search" aria-label="搜索命名空间" placeholder="搜索命名空间">
             </div>
             <div class="table-shell table-shell-v4 k8smon-table-shell-v2">
                 <table class="data-table data-table-v4list k8smon-table-v2 k8smon-namespace-table-v2">
                     <thead>
                         <tr>
                             <th>命名空间</th>
-                            <th>CPU核</th>
+                            <th>CPU 核</th>
                             <th>
                                 <button type="button" class="k8smon-sort-btn-v2" data-k8smon-sort-key="k8s_namespace_cpu_per">
                                     <span>CPU%</span><span class="k8smon-sort-icon-v2">↕</span>
                                 </button>
                             </th>
-                            <th>内存(GB)</th>
+                            <th>内存 GB</th>
                             <th>
                                 <button type="button" class="k8smon-sort-btn-v2" data-k8smon-sort-key="k8s_namespace_mem_per">
-                                    <span>MEM%</span><span class="k8smon-sort-icon-v2">↕</span>
+                                    <span>内存%</span><span class="k8smon-sort-icon-v2">↕</span>
                                 </button>
                             </th>
                             <th>
                                 <button type="button" class="k8smon-sort-btn-v2" data-k8smon-sort-key="namespace_pod">
-                                    <span>POD</span><span class="k8smon-sort-icon-v2">↕</span>
+                                    <span>Pod</span><span class="k8smon-sort-icon-v2">↕</span>
                                 </button>
                             </th>
                             <th>更新时间</th>
@@ -121,7 +98,7 @@
                     <tbody id="k8smon-namespace-tbody">
                         <tr>
                             <td colspan="7">
-                                <div class="empty-inline empty-inline-v4">正在加载命名空间监控...</div>
+                                <div class="ops-skeleton" role="status"><span class="sr-only">正在加载命名空间监控...</span></div>
                             </td>
                         </tr>
                     </tbody>
@@ -133,14 +110,14 @@
             <div class="k8smon-trend-head-v2">
                 <div>
                     <h4 id="k8smon-trend-title">命名空间趋势</h4>
-                    <p id="k8smon-trend-subtitle">点击左侧命名空间可查看趋势</p>
+                    <div class="cluster-legend"><span>CPU 使用率</span><span>内存使用率</span></div>
                 </div>
                 <label class="hostmon-field-inline-v2">
-                    <span>时间范围</span>
+                    <span class="sr-only">时间范围</span>
                     <select id="k8smon-trend-hours">
-                        <option value="24">近24小时</option>
-                        <option value="72">近3天</option>
-                        <option value="168">近7天</option>
+                        <option value="24">近 24 小时</option>
+                        <option value="72">近 3 天</option>
+                        <option value="168">近 7 天</option>
                     </select>
                 </label>
             </div>
@@ -160,18 +137,17 @@
 
     <section class="k8smon-panel-v2">
         <div class="k8smon-toolbar-v2">
-            <h4>节点资源</h4>
-            <span>节点数: <strong id="k8smon-node-count">--</strong></span>
+            <h4>节点资源 <span id="k8smon-node-count">--</span></h4>
         </div>
         <div class="table-shell table-shell-v4 k8smon-table-shell-v2 is-node">
             <table class="data-table data-table-v4list k8smon-table-v2 k8smon-node-table-v2">
                 <thead>
                     <tr>
                         <th>节点IP</th>
-                        <th>总CPU核</th>
+                        <th>总CPU 核</th>
                         <th>CPU已用</th>
                         <th>CPU%</th>
-                        <th>总内存(GB)</th>
+                        <th>总内存 GB</th>
                         <th>内存已用(GB)</th>
                         <th>内存%</th>
                         <th>更新时间</th>
@@ -180,7 +156,7 @@
                 <tbody id="k8smon-node-tbody">
                     <tr>
                         <td colspan="8">
-                            <div class="empty-inline empty-inline-v4">正在加载节点监控...</div>
+                            <div class="ops-skeleton" role="status"><span class="sr-only">正在加载节点监控...</span></div>
                         </td>
                     </tr>
                 </tbody>
@@ -195,37 +171,41 @@
         <div class="k8smon-node-modal-head-v2">
             <div>
                 <h3 id="k8smon-node-modal-title">节点趋势</h3>
-                <p id="k8smon-node-modal-subtitle">点击节点查看近24小时趋势</p>
+                <p id="k8smon-node-modal-subtitle">点击节点查看近 24 小时趋势</p>
             </div>
             <div class="k8smon-node-modal-actions-v2">
                 <label class="hostmon-field-inline-v2">
-                    <span>时间范围</span>
+                    <span class="sr-only">时间范围</span>
                     <select id="k8smon-node-trend-hours">
-                        <option value="24">近24小时</option>
-                        <option value="72">近3天</option>
-                        <option value="168">近7天</option>
+                        <option value="24">近 24 小时</option>
+                        <option value="72">近 3 天</option>
+                        <option value="168">近 7 天</option>
                     </select>
                 </label>
-                <button type="button" class="secondary-button" data-k8smon-node-close>关闭</button>
+                <button type="button" class="node-close" data-k8smon-node-close aria-label="关闭节点趋势" title="关闭（Esc）"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
+            </div>
+        </div>
+        <div class="node-stats">
+            <div class="node-stat" data-node-stat="cpu_per">
+                <span>CPU 使用率</span><strong>—</strong><small>峰值 —</small>
+            </div>
+            <div class="node-stat" data-node-stat="mem_per">
+                <span>内存使用率</span><strong>—</strong><small>峰值 —</small>
             </div>
         </div>
         <div class="k8smon-chart-wrap-v2 k8smon-node-chart-wrap-v2">
-            <canvas id="k8smon-node-trend-canvas"></canvas>
+            <canvas id="k8smon-node-trend-canvas" role="img" aria-label="CPU 与内存使用率趋势"></canvas>
             <div id="k8smon-node-trend-tooltip" class="k8smon-trend-tooltip-v2" hidden></div>
             <div id="k8smon-node-trend-empty" class="k8smon-trend-empty-v2" hidden>暂无节点趋势数据</div>
         </div>
-        <div class="k8smon-trend-legend-v2">
-            <span><i class="is-cpu"></i>CPU%</span>
-            <span><i class="is-memory"></i>内存%</span>
-        </div>
         <div class="k8smon-ai-v2">
             <div class="k8smon-ai-head-v2">
-                <h5>AI 分析（自动）</h5>
+                <h5>AI 分析</h5>
             </div>
             <pre id="k8smon-node-ai-result" class="k8smon-ai-result-v2">打开节点后，会自动开始 AI 分析并流式输出结果。</pre>
         </div>
     </section>
 </div>
 
-<script src="{% static 'js/monitoring_k8s_resource.js' %}?v=20260427-k8sstream6"></script>
+<script src="{% static 'js/monitoring_k8s_resource.js' %}?v=20261216-node"></script>
 {% endblock %}

@@ -5488,58 +5488,45 @@ body {
 
 .auth-detail-suggest {
     position: absolute;
-    top: calc(100% + 8px);
+    top: calc(100% + 6px);
     right: 0;
-    width: min(720px, 100%);
-    max-height: 360px;
+    width: 100%;
+    max-height: min(360px, 50dvh);
     overflow: auto;
-    border: 1px solid #d6e1ef;
-    border-radius: 12px;
-    background: #ffffff;
-    box-shadow: 0 12px 24px rgba(16, 35, 68, 0.12);
+    scrollbar-width: thin;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--surface-strong);
+    box-shadow: 0 8px 20px rgba(16, 35, 68, 0.10);
     z-index: 20;
 }
 
 .auth-detail-suggest-item {
     width: 100%;
     border: 0;
-    border-bottom: 1px solid #e7edf6;
-    background: #ffffff;
+    background: transparent;
     text-align: left;
-    padding: 14px 16px 12px;
+    padding: 8px 12px;
     display: grid;
-    gap: 4px;
+    gap: 2px;
+    font: inherit;
+    overflow-wrap: anywhere;
     cursor: pointer;
 }
 
-.auth-detail-suggest-item:last-child {
-    border-bottom: 0;
-}
-
-.auth-detail-suggest-item:hover,
-.auth-detail-suggest-item.is-active {
-    background: #f4f8ff;
-}
-
+.auth-detail-suggest-item + .auth-detail-suggest-item {border-top: 1px solid var(--line)}
+.auth-detail-suggest-item:is(:hover, .is-active, :focus-visible) {background: var(--primary-soft)}
 .auth-detail-suggest-item strong {
-    color: #102a43;
-    font-size: 1.02rem;
-    line-height: 1.35;
+    color: var(--ink);
+    font-size: var(--body-size, 13px);
+    font-weight: 500;
+    line-height: 19px;
 }
-
 .auth-detail-suggest-item span {
-    color: #4f6785;
-    font-size: 0.94rem;
-}
-
-.auth-detail-suggest-item span em {
-    display: inline-block;
-    width: 10px;
-    height: 10px;
-    margin: 0 6px;
-    border-radius: 2px;
-    background: #425b78;
-    vertical-align: -1px;
+    color: var(--muted);
+    font-size: var(--caption, 12px);
+    line-height: 16px;
+    font-variant-numeric: tabular-nums;
 }
 
 .list-panel-v4-authdetailx {
@@ -5565,51 +5552,42 @@ body {
     flex-direction: column;
     flex: 1 1 auto;
     min-height: 0;
-    height: 100%;
-    overflow: hidden;
-}
-
-.list-panel-v4-authdetailx .authsplit-block {
-    display: flex;
-    flex-direction: column;
-    flex: 0 0 auto;
-    min-height: 0;
-}
-
-.list-panel-v4-authdetailx .authsplit-block-licensedetail {
-    flex: 1 1 auto;
-    min-height: 0;
+    gap: 16px;
+    overflow-y: auto;
+    scrollbar-width: thin;
 }
 
 .authsplit-block {
-    margin-top: 18px;
-    border: 1px solid #d9e2ef;
-    border-radius: 14px;
-    background: #fbfdff;
-    padding: 10px 12px 12px;
+    flex: none;
     max-width: 100%;
     min-width: 0;
-    overflow: hidden;
 }
 
 .authsplit-head {
     display: flex;
     align-items: center;
-    justify-content: flex-start;
-    gap: 12px;
-    margin: 2px 2px 10px;
+    gap: 8px;
+    margin: 0 2px 7px;
 }
 
 .authsplit-head h4 {
     margin: 0;
-    font-size: 1.06rem;
-    color: #142f53;
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 22px;
+    color: var(--ink);
 }
 
-.authsplit-head span {
-    color: #506a8c;
-    font-size: 0.9rem;
+.authsplit-head span, .authsplit-head code {
+    color: var(--muted);
+    font-size: var(--caption);
+    font-weight: 400;
     white-space: nowrap;
+}
+
+.authsplit-head code {
+    margin-left: auto;
+    font-family: Consolas, monospace;
 }
 
 .authsplit-meta {
@@ -5652,19 +5630,11 @@ body {
     overflow-y: visible;
 }
 
-.list-panel-v4-authdetailx .authsplit-block-licensedetail .auth-table-wrap-licensedetail {
-    flex: 1 1 auto;
-    min-height: 0;
-    height: 100%;
+.list-panel-v4-authdetailx .authsplit-stack .table-shell-v4 {
+    height: auto;
+    max-height: 44dvh;
     overflow: auto;
-    -ms-overflow-style: none;
-    scrollbar-width: none;
-}
-
-.list-panel-v4-authdetailx .authsplit-block-licensedetail .auth-table-wrap-licensedetail::-webkit-scrollbar {
-    width: 0;
-    height: 0;
-    display: none;
+    scrollbar-width: thin;
 }
 
 .auth-table-customer {

@@ -1,0 +1,113 @@
+.theme-toggle {
+    display:inline-grid; place-items:center; flex:none; width:34px; height:34px;
+    padding:0; border:1px solid var(--line); border-radius:7px;
+    color:#485d78; background:#fff; cursor:pointer;
+}
+.theme-toggle:hover {background:#eef4ff; color:#1958c7}
+.theme-toggle svg {width:18px;height:18px;stroke:currentColor;stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.theme-toggle .theme-sun, [data-theme=dark] .theme-moon {display:none}
+[data-theme=dark] .theme-sun {display:block}
+body>.theme-toggle {position:fixed;top:16px;right:18px;z-index:30}
+@media(max-width:540px) {
+    body .app-header-v2 {gap:8px}
+    body>.theme-toggle {top:8px;right:10px;position:absolute}
+    body.login-body.login-body-v5 {padding-top:48px}
+    body .login-scene-v5 {min-height:calc(100dvh - 68px)}
+}
+@media(prefers-reduced-motion:no-preference) {
+    .theme-toggle svg {animation:theme-enter .18s ease-out}
+    @keyframes theme-enter {from {opacity:.35;transform:rotate(-25deg) scale(.8)}}
+}
+
+/* Dark palette. Keep status colors distinct from navigation and selection. */
+html[data-theme=dark] {
+    color-scheme:dark;
+    --paper:#000000; --bg:var(--paper); --bg-accent:#181818;
+    --surface:#111111; --surface-strong:var(--surface); --surface-soft:#1e1e1e;
+    --ink:#f2f2f2; --text:var(--ink); --muted:#b6b6b6; --muted-soft:#a3a3a3;
+    --line:#303030; --line-strong:#484848;
+    --brand:#8bb8ff; --primary:var(--brand); --primary-deep:#aacaff; --primary-soft:#12243e;
+    --success:#63d5ab; --warning:#ffc06d; --danger:#ff9199;
+    --bg-top:var(--paper); --bg-bottom:var(--paper);
+    background:var(--paper); color:var(--ink); scrollbar-color:#505050 var(--paper);
+}
+[data-theme=dark] body,
+[data-theme=dark] body.login-body.login-body-v5 {background:var(--paper);color:var(--ink)}
+[data-theme=dark] body :is(.app-sidebar-v2,.sidebar-brand-v2,.app-header-v2,.user-trigger-v2,
+.user-menu-panel-v2,.user-menu-item-v2,.panel-v3,.surface-card,.ops-health,.ops-metrics,
+.dashboard-auth-chart-wrap-v3,.dashboard-auth-tooltip-v3,.ops-finder,.ops-finder button,
+.login-shell-v5,.login-card-v5,.card-403,.theme-toggle,.toast,.confirm-modal-card,
+[class$="-panel-v2"],[class*="-card-v2"],.module-data-card,.metric-card,.summary-tile-v4,
+.vm-card-row,.host-card-row,.vm-main-card,.vm-info-card,.host-main-card,.host-info-card,
+.list-pagination-v4,.table-shell,.table-shell-v4,.data-table,.data-table td,.data-table tr,
+.k8smon-trend-tooltip-v2,.enhanced-multiselect-v2,.qualification-detail-shell-v2) {
+    background:var(--surface);border-color:var(--line);color:var(--ink);box-shadow:none;
+}
+[data-theme=dark] body .app-sidebar-v2,
+[data-theme=dark] body .app-sidebar-v2 .sidebar-brand-v2,
+[data-theme=dark] body .app-sidebar-v2 .brand-link-v2,
+[data-theme=dark] body .app-header-v2 {background:var(--paper)}
+[data-theme=dark] .asset-table thead th {background:var(--surface-soft)}
+[data-theme=dark] body .app-main-v2 :is(.vm-card-row,.host-card-row,.summary-tile-v4,.list-pagination-v4) {background:var(--surface);color:var(--ink);border-color:var(--line)}
+[data-theme=dark] .app-sidebar-v2 :is(.nav-link-v2,.nav-group-trigger-v2),
+[data-theme=dark] .ops-node summary {color:#d4d4d4}
+[data-theme=dark] .app-sidebar-v2 .nav-group-body-v2::before {background:var(--line-strong)}
+[data-theme=dark] body .app-sidebar-v2 .sidebar-nav-v2 .nav-link-v2.is-active,
+[data-theme=dark] body .app-main-v2 .summary-tile-v4:is(.is-active,.is-clickable:hover),
+[data-theme=dark] .dashboard-v3 .dashboard-auth-range-btn-v3.is-active,
+[data-theme=dark] :is(.ops-metric,.ops-avatar,.ops-finder a:hover,.ops-finder a:focus,.status-pill,.vm-env-pill) {
+    background:var(--primary-soft);color:var(--brand);border-color:#375986;box-shadow:none;
+}
+[data-theme=dark] .app-sidebar-v2 :is(.nav-link-v2,.nav-group-trigger-v2):hover,
+[data-theme=dark] .app-sidebar-v2 .is-open .nav-group-trigger-v2,
+[data-theme=dark] body :is(.ops-search,.ops-search kbd,.ops-node dl,.theme-toggle:hover,
+.user-menu-item-v2:hover,.list-search-v4,.data-table th,.dashboard-auth-range-v3,
+.vm-info-card,.host-info-card,.log-change-box-v2,.log-change-row-v2,.role-permission-toolbar-v2,
+.k8smon-chart-wrap-v2,.k8smon-node-chart-wrap-v2,.btn-secondary-403,.empty-inline),
+[data-theme=dark] body .app-main-v2 .data-table :is(th,tr:hover td) {
+    background:var(--surface-soft);border-color:var(--line);color:#dedede;
+}
+[data-theme=dark] body :is(h1,h2,h3,h4,h5,strong,.user-name-v2,.ops-node dd,.ops-finder a,
+.vm-main-ip,.summary-value-v4,.login-card-head-v5 h2,.dashboard-alert-item-head-v3 strong,
+.user-menu-item-v2,.field label,.editor-form label,.login-field-v5 label,.ops-health summary,
+.dashboard-auth-legend-v3 span,.dashboard-auth-tooltip-v3 div,.data-table td) {color:var(--ink)}
+[data-theme=dark] body :is(.dashboard-alert-item-meta-v3,.dashboard-monitor-time-v3,
+.dashboard-auth-range-btn-v3,.login-card-head-v5 p,.list-panel-sub-v4,.table-muted,
+.pagination-meta-v4,.summary-label-v4,.vm-main-host,.form-help,.login-security-hint-v5,
+.copy-403,.field small,.vm-info-card span,.ops-crumb,.ops-node summary span) {color:var(--muted)}
+[data-theme=dark] body :is(.text-link,.panel-link-v3,.login-card-head-v5 strong,.brand-link-v2 b,.ops-search:hover) {color:var(--brand)}
+[data-theme=dark] body .app-main-v2 :is(input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=file]),select,textarea),
+[data-theme=dark] body .login-field-v5 input,
+[data-theme=dark] .ops-finder input {
+    background-color:#090909;background-image:none;border-color:var(--line-strong);color:var(--ink);
+}
+[data-theme=dark] body :is(input,textarea)::placeholder {color:var(--muted-soft)}
+[data-theme=dark] body .app-main-v2 :is(.secondary-button,.pagination-actions-v4 a,.pagination-actions-v4 button) {
+    background:var(--surface-soft);border-color:var(--line-strong);color:var(--ink);
+}
+[data-theme=dark] body .app-main-v2 :is(.secondary-button:hover,.pagination-actions-v4 a:hover) {background:#303030;color:#fff}
+[data-theme=dark] body .app-main-v2 :is(.primary-button,.list-search-v4 button[type=submit]),
+[data-theme=dark] body .login-submit-v5 {background:#2864d8;border-color:#3976eb;color:white}
+[data-theme=dark] body .app-main-v2 :is(.primary-button,.list-search-v4 button[type=submit]):hover,
+[data-theme=dark] body .login-submit-v5:hover {background:#3573e5}
+[data-theme=dark] .ops-health details {--tone:var(--success)}
+[data-theme=dark] .ops-health .is-warning {--tone:var(--warning)}
+[data-theme=dark] .ops-health .is-danger {--tone:var(--danger)}
+[data-theme=dark] .ops-health p {background:var(--line-strong)}
+[data-theme=dark] .ops-metrics article {border-color:var(--line)}
+[data-theme=dark] .dashboard-v3 .dashboard-alert-item-v3 {border-color:var(--line)}
+[data-theme=dark] .dashboard-v3 :is(.dashboard-auth-legend-v3,.dashboard-auth-tooltip-v3) i.is-success {background:#79acff}
+[data-theme=dark] .ops-metrics article:nth-child(3n) svg,
+[data-theme=dark] body :is(.result-badge-v4-success,.vm-status-success,.toast-success) {background:#133e38;color:var(--success)}
+[data-theme=dark] .ops-metrics article:nth-child(9) svg,
+[data-theme=dark] body :is(.result-badge-v4-warning,.toast-warning) {background:#493523;color:var(--warning)}
+[data-theme=dark] body :is(.dashboard-alert-tag-v3,.dashboard-alert-count-v3,.result-badge-v4-danger,.toast-error,.vm-status-danger) {background:#482833;color:var(--danger)}
+[data-theme=dark] .ops-skeleton {background:repeating-linear-gradient(#262626 0 14px,transparent 14px 24px,#191919 24px 35px,transparent 35px 72px)}
+[data-theme=dark] body .app-main-v2 .data-table :is(th,td) {border-color:var(--line)}
+[data-theme=dark] body :is(.list-panel-head-v4,.panel-head-v3,.section-head,.dashboard-alert-head-v3) {border-color:var(--line)}
+[data-theme=dark] .ops-intro {background:var(--surface)}
+[data-theme=dark] body :is(.summary-copy-v4,.hostmon-summary-card-v2,.k8smon-summary-card-v2,.bastion-summary-card-v2) span,
+[data-theme=dark] body :is(.field-hint,.summary-platform-title-v4,.pagination-summary-v4,.table-muted) {color:var(--muted)}
+[data-theme=dark] body :is(.summary-platform-chip-v4,.vm-action-card,.role-permission-panel-v2,.role-permission-toolbar-v2,.hostmon-toolbar-v2,.k8smon-toolbar-v2,.bastion-toolbar-v2,.dashboard-auth-empty-v3) {background:var(--surface-soft);color:var(--ink);border-color:var(--line)}
+[data-theme=dark] body .field-error {color:var(--danger)}
+[data-theme=dark] body .app-main-v2 :is(input,textarea,select):focus {outline:2px solid var(--brand);outline-offset:1px}
