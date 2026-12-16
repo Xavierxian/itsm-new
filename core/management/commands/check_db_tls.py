@@ -34,7 +34,7 @@ class Command(BaseCommand):
 
     def handle(self, **options):
         if not require_tls():
-            raise CommandError("请在生产配置下执行，避免使用开发环境连接。")
+            raise CommandError("当前未强制 TLS。此命令仅用于 DB_REQUIRE_TLS=true 时的加密检查，直连无需执行。")
         checks = {}
         if connection.vendor == "mysql":
             checks["MYSQL"] = check_main

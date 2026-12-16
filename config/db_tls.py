@@ -3,11 +3,16 @@ import os
 import ssl
 
 import certifi
+from django.core.exceptions import ImproperlyConfigured
 
 
 def require_tls():
-    # Only the explicitly selected development profile supports legacy servers.
-    return os.getenv("DJANGO_ENV", "").strip().lower() != "development"
+    value = os.getenv("DB_REQUIRE_TLS", "").strip().lower()
+    if value in {"", "0", "false", "no", "off"}:
+        return False
+    if value in {"1", "true", "yes", "on"}:
+        return True
+    raise ImproperlyConfigured("DB_REQUIRE_TLS 必须为 true 或 false。")
 
 
 def mysql_tls_options(prefix):

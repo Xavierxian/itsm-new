@@ -9,7 +9,7 @@ from bsecp import sqlserver_auth
 from config.db_tls import mysql_tls_options
 
 
-@patch.dict(os.environ, {"DJANGO_ENV": "production", "MYSQL_SSL_CA": "",
+@patch.dict(os.environ, {"DJANGO_ENV": "production", "DB_REQUIRE_TLS": "true", "MYSQL_SSL_CA": "",
                          "MYSQL_AUTH_SSL_CA": "", "MONITORING_K8S_DB_SSL_CA": ""})
 class DatabaseTransportTests(SimpleTestCase):
     def test_rejects_plain_server_before_sending_credentials(self):
@@ -30,9 +30,24 @@ class DatabaseTransportTests(SimpleTestCase):
         with patch.dict(os.environ, {"MYSQL_SSL_CA": "/etc/itsm/ca.pem"}):
             self.assertEqual(mysql_tls_options("MONITORING_K8S_DB")["ssl"]["ca"], "/etc/itsm/ca.pem")
 
-    def test_explicit_development_compatibility(self):
-        with patch.dict(os.environ, {"DJANGO_ENV": "development"}):
-            self.assertEqual(mysql_tls_options("MYSQL"), {})
+    @patch("pymssql.connect")
+    def test_production_defaults_to_direct_connections(self, connect):
+        os.environ.pop("DB_REQUIRE_TLS")
+        for prefix in ("MYSQL", "MYSQL_AUTH", "MONITORING_K8S_DB"):
+            self.assertEqual(mysql_tls_options(prefix), {})
+        cfg = dict(HOST="db.example", USER="test", PASSWORD="dummy", NAME="test")
+        cursor = connect.return_value.cursor.return_value.__enter__.return_value
+        cursor.fetchall.return_value = [{"FId": 42}]
+        with self.settings(SQLSERVER_AUTH=cfg):
+            rows = sqlserver_auth.fetch_authorization_record_rows("abc")
+        self.assertTrue(connect.call_args.kwargs["as_dict"])
+        self.assertIn("LIKE %s", cursor.execute.call_args.args[0])
+        self.assertEqual(rows[0].FId, 42)
+
+    @patch.dict(os.environ, {"DB_REQUIRE_TLS": "false", "MYSQL_SSL_CA": "/etc/itsm/ca.pem"})
+    def test_explicit_ca_still_requires_verified_tls(self):
+        self.assertTrue(mysql_tls_options("MYSQL")["ssl"]["check_hostname"])
+        self.assertEqual(mysql_tls_options("MYSQL_AUTH"), {})
 
     @patch("pyodbc.connect")
     def test_sqlserver_verified_connection_and_bound_parameters(self, connect):

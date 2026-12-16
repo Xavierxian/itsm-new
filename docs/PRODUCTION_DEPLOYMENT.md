@@ -9,7 +9,13 @@ This project can run in production on both Linux and Windows without Nginx.
 - `DJANGO_ENV=production`
 - `DJANGO_DEBUG=False`
 
-## Ubuntu 数据库传输加密
+## Ubuntu 数据库连接
+
+默认允许直连，保留原有 .env 即可。MySQL 使用 PyMySQL，SQL Server 使用 pymssql，无需系统 ODBC 驱动。直连可能以明文传输查询和结果，包括虚拟机密码。仅在受控网络使用。可用 `python manage.py check --database default` 检查主库。直连部署无需执行 check_db_tls。
+
+### 可选强制 TLS
+
+设置 `DB_REQUIRE_TLS=true` 后所有数据库强制使用 TLS。即使没有开启全局开关，非空的 SSL_CA 配置也会让对应 MySQL 连接强制校验证书。
 
 上线前先为主库、授权 MySQL 和监控 MySQL 启用 TLS。数据库证书的 SAN 需要包含对应 HOST 的 DNS 名称，使用 IP 连接时需包含对应 IP。SQL Server 也需要配置可信的服务端证书。仅修改应用无法让不支持 TLS 的数据库接受加密连接。
 
@@ -25,7 +31,7 @@ MONITORING_K8S_DB_SSL_CA=/etc/itsm/mysql-ca.pem
 
 安装依赖后，在迁移、切流或重启 Web 和 Celery 前，以服务账号执行 `DJANGO_ENV=production python manage.py check_db_tls`。该命令检查已配置的会话，未能确认加密时返回非零。SQL Server 检查需要读取当前会话的 sys.dm_exec_connections，权限不足时请 DBA 代为核对。不要为检查授予应用额外的全局管理权限。
 
-生产握手失败时停止连接。显式设置 development 的本地开发环境保留旧连接兼容行为，可能无加密，不可用作生产降级方案。数据库中的虚拟机密码格式没有变化，仍须限制查询权限和备份访问。
+强制 TLS 时握手失败将停止连接。数据库中的虚拟机密码格式没有变化，仍须限制查询权限和备份访问。
 
 ## 2. Install dependencies
 ```bash
