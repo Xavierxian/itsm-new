@@ -1,5 +1,6 @@
 from core.navigation import NAVIGATION
 from core.network import get_access_ips
+from logs.utils import get_client_ip
 
 
 def _is_visible(user, item):
@@ -48,7 +49,11 @@ def _filter_items(user, items):
 def navigation(request):
     current_view = getattr(request.resolver_match, "view_name", "")
     navigation_items = _filter_items(request.user, NAVIGATION)
-    private_ip, public_ip, current_node = get_access_ips()
+    # The sidebar's private address describes the browser/client making this
+    # request.  ``get_access_ips`` reports the ITSM host's own network
+    # interface, which is useful for server diagnostics but misleading here.
+    client_ip = get_client_ip(request) or "-"
+    _, public_ip, current_node = get_access_ips()
 
     for item in navigation_items:
         children = item.get("children")
@@ -83,6 +88,6 @@ def navigation(request):
     return {
         "navigation_items": navigation_items,
         "sidebar_current_node": current_node,
-        "sidebar_private_ip": private_ip,
+        "sidebar_private_ip": client_ip,
         "sidebar_public_ip": public_ip,
     }
