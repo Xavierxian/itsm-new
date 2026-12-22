@@ -101,6 +101,8 @@
         const status = detail.querySelector("[role=status]");
         const grid = detail.querySelector(".xen-grid");
         const body = grid.querySelector("[role=rowgroup]");
+        const matchedIps = new Set(host.dataset.matchedIps?.split(","));
+        let locateMatch = matchedIps.size > 0;
         let deadline = null;
         let retry = false;
         let nextCheck = 0;
@@ -110,6 +112,7 @@
         function renderGuest(vm) {
             const row = document.createElement("div");
             row.setAttribute("role", "row");
+            if (vm.ips.some(ip => matchedIps.has(ip))) row.classList.add("vm-search-match");
             const displayName = vm.name;
             const running = vm.power_state === "running";
             const halted = vm.power_state === "halted";
@@ -120,6 +123,16 @@
                 if (value === "开机") cell.classList.add("vm-power-on");
                 if (value === "关机") cell.classList.add("vm-power-off");
                 row.append(cell);
+            }
+            if (row.classList.contains("vm-search-match")) {
+                const ipCell = row.children[1];
+                ipCell.replaceChildren();
+                vm.ips.forEach((ip, index) => {
+                    if (index) ipCell.append("\n");
+                    const address = document.createElement(matchedIps.has(ip) ? "mark" : "span");
+                    address.textContent = ip;
+                    ipCell.append(address);
+                });
             }
             const actions = document.createElement("span");
             actions.setAttribute("role", "cell");
@@ -219,6 +232,18 @@
                 const rows = data.guests.map(renderGuest);
                 body.replaceChildren(...rows);
                 grid.hidden = !rows.length;
+                if (locateMatch && !detail.hidden) {
+                    const match = body.querySelector(".vm-search-match");
+                    if (match) {
+                        locateMatch = false;
+                        const scroll = detail.querySelector(".xen-scroll");
+                        scroll.scrollTop += match.getBoundingClientRect().top - scroll.getBoundingClientRect().top
+                            - (scroll.clientHeight - match.offsetHeight) / 2;
+                        if (host === document.querySelector(".xen-host[data-matched-ips]")) {
+                            match.scrollIntoView({block: "nearest", inline: "nearest"});
+                        }
+                    }
+                }
                 status.textContent = rows.length ? rows.length + " 台" : data.remaining_ms && !retry ? "暂无虚拟机" : "";
             } catch {
                 if (!background) status.textContent = "查询失败，请检查登录状态或重试。";
@@ -237,6 +262,11 @@
             if (!detail.hidden) load();
         });
         refresh.addEventListener("click", () => load(null, true));
+        if (matchedIps.size) {
+            detail.hidden = false;
+            toggle.setAttribute("aria-expanded", "true");
+            load();
+        }
         setInterval(() => {
             const timer = detail.querySelector("[data-xen-timer]");
             if (!timer || deadline === null || detail.hidden || document.hidden) return;

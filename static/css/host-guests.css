@@ -1,3 +1,4 @@
+.physical-asset-table td.host-capacity { vertical-align:top; font-variant-numeric:tabular-nums }
 .asset-table .xen-host { cursor:pointer }
 .xen-toggle, .xen-refresh {
     display:inline-flex; align-items:center; gap:5px; padding:0; border:0;
@@ -40,6 +41,14 @@
 .xen-grid [role=cell]:first-child { min-width:0; overflow-wrap:anywhere }
 .xen-grid > [role=row] { font-size:12px; color:var(--muted) }
 .xen-grid [role=rowgroup] [role=row] { border-top:1px solid var(--line) }
+.xen-grid .vm-search-match {
+    background:color-mix(in srgb, var(--brand) 11%, var(--paper));
+    box-shadow:inset 3px 0 var(--brand);
+}
+.xen-grid .vm-search-match mark {
+    background:#ffe293; color:#593900; font-weight:700; border-radius:3px;
+    box-shadow:0 0 0 2px #ffe293;
+}
 .xen-grid [role=cell]:is(:nth-child(2),:nth-child(3)) { font:12px/1.65 Consolas,monospace; white-space:pre-line }
 .xen-grid .vm-power-on { color:#16834a; font-weight:500 }
 .xen-grid .vm-power-off { color:#d93636; font-weight:500 }

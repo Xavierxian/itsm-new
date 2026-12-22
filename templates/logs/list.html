@@ -59,16 +59,23 @@
                 {% endif %}
 
                 {% if entry.change_rows %}
-                    <div class="log-change-box-v2">
-                        <span class="log-change-title-v2">字段变更明细</span>
-                        <div class="log-change-list-v2">
-                            {% for row in entry.change_rows %}
-                                <div class="log-change-row-v2">
-                                    <span>{{ row.label }}</span>
-                                    <strong>{{ row.value }}</strong>
-                                </div>
-                            {% endfor %}
+                    <div class="log-diff" role="table" aria-label="字段变更明细">
+                        <div role="row">
+                            <span role="columnheader">字段变更明细</span>
+                            <span role="columnheader">变更前</span>
+                            <span role="columnheader">变更后</span>
                         </div>
+                        {% for row in entry.change_rows %}
+                            <div role="row">
+                                <span role="rowheader">{{ row.label }}</span>
+                                {% if row.private %}
+                                    <span role="cell" aria-colspan="2">{{ row.value }}</span>
+                                {% else %}
+                                    <span role="cell">{{ row.before }}</span>
+                                    <span role="cell">{{ row.after }}</span>
+                                {% endif %}
+                            </div>
+                        {% endfor %}
                     </div>
                 {% endif %}
                 {% for row in entry.details %}

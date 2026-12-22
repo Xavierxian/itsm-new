@@ -509,7 +509,16 @@ body .app-main-v2 .log-filter-main-v2 button {width:auto;color:var(--brand)}
 .log-page-v2 :is(.log-detail-item-v2,.log-change-row-v2) {background:none;border:0;padding:0;gap:3px;align-content:start;min-width:0}
 .log-page-v2 :is(.log-detail-item-v2,.log-change-row-v2) span,.log-page-v2 .log-change-title-v2 {font-size:12px;color:var(--muted)}
 .log-page-v2 :is(.log-detail-item-v2,.log-change-row-v2) strong {font-size:13px;line-height:1.5;font-weight:400;color:var(--ink)}
-.log-page-v2 .log-change-box-v2 {margin:10px 0 0;padding:10px 14px;gap:6px;border:1px solid var(--line);border-radius:6px;background:var(--surface-strong)}
+.log-diff {margin-top:10px;border:1px solid var(--line);border-radius:6px;overflow:hidden;color:var(--ink);font-size:13px;line-height:1.45}
+.log-diff [role=row] {display:grid;grid-template-columns:minmax(6em,20%) repeat(2,minmax(0,1fr));column-gap:12px;padding:4px 14px;align-items:baseline}
+.log-diff [role=row]:first-child {background:var(--paper);color:var(--muted);font-size:12px;padding-block:6px}
+.log-diff [role=row]+[role=row] {border-top:1px solid var(--line)}
+.log-diff [role=row]:not(:first-child):hover {background:var(--row-hover)}
+.log-diff span {min-width:0;overflow-wrap:anywhere}
+.log-diff [aria-colspan="2"] {grid-column:2/-1;color:var(--muted)}
+@container (max-width:520px) {
+    .log-diff [role=row] {padding-inline:6px;column-gap:6px;font-size:12px}
+}
 .log-trace {display:flex;align-items:baseline;gap:10px;margin-top:9px}
 .log-trace code {font:12px/1.5 Consolas,monospace;user-select:all;color:var(--muted);min-width:0;overflow-wrap:anywhere}
 @container (max-width:760px) {

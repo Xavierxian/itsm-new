@@ -2,6 +2,7 @@
 from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 from functools import cached_property
+from ipaddress import IPv4Address
 
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin, PermissionRequiredMixin
@@ -385,6 +386,42 @@ class PhysicalHostListView(SearchableListView):
     create_url_name = "assets:host-create"
     edit_url_name = "assets:host-edit"
 
+    @cached_property
+    def _host_guests(self):
+        from assets.inventory.xen import xen_key
+
+        keys = {pk: xen_key(pk) for pk in PhysicalHost.objects.filter(
+            purpose=PhysicalHost.XEN_PURPOSE
+        ).values_list("pk", flat=True)}
+        snapshots = cache.get_many(keys.values())
+        return {pk: (snapshots.get(key) or {}).get("guests") for pk, key in keys.items()}
+
+    @cached_property
+    def _guest_matches(self):
+        query = self.request.GET.get("q", "").strip()
+        if "." not in query or not query.replace(".", "").isdigit():
+            return {}
+        try:
+            IPv4Address(query)
+            exact = True
+        except ValueError:
+            exact = False
+        matches = {}
+        for pk, guests in self._host_guests.items():
+            ips = {ip for guest in guests or [] for ip in guest.get("ips", [])
+                   if (ip == query if exact else query in ip)}
+            if ips:
+                matches[pk] = sorted(ips)
+        return matches
+
+    def get_search_filter(self, query):
+        filters = super().get_search_filter(query)
+        if self._guest_matches:
+            if any(query in ips for ips in self._guest_matches.values()):
+                return Q(pk__in=list(self._guest_matches)) | Q(server_ip=query)
+            filters |= Q(pk__in=list(self._guest_matches))
+        return filters
+
     def _base_queryset(self):
         return super().get_queryset()
 
@@ -405,18 +442,9 @@ class PhysicalHostListView(SearchableListView):
         active_channel_filter = (self.request.GET.get("channel", "").strip()).casefold()
         active_purpose_filter = self.request.GET.get("purpose", "").strip().casefold()
         from assets.inventory.xen import xen_key
-        xen_keys = [
-            xen_key(pk) for pk in PhysicalHost.objects.filter(
-                purpose=PhysicalHost.XEN_PURPOSE
-            ).values_list("pk", flat=True)
-        ]
-        snapshots = cache.get_many(xen_keys)
         # Each host snapshot already groups network interfaces by VM UUID.
-        guest_lists = [
-            snapshot["guests"] for snapshot in snapshots.values()
-            if isinstance(snapshot, dict) and isinstance(snapshot.get("guests"), list)
-        ]
-        missing_hosts = len(xen_keys) - len(guest_lists)
+        guest_lists = [guests for guests in self._host_guests.values() if isinstance(guests, list)]
+        missing_hosts = len(self._host_guests) - len(guest_lists)
         base_queryset = self._base_queryset()
         total_count = base_queryset.count()
         channel_rows = (
@@ -443,7 +471,7 @@ class PhysicalHostListView(SearchableListView):
             "filter_url": self.build_list_url(purpose=PhysicalHost.XEN_PURPOSE),
             "is_active": active_purpose_filter == PhysicalHost.XEN_PURPOSE.casefold(),
         }, {
-            "value": sum(map(len, guest_lists)) if guest_lists or not xen_keys else "—",
+            "value": sum(map(len, guest_lists)) if guest_lists or not self._host_guests else "—",
             "label": "虚拟机总数" if not missing_hosts else f"虚拟机总数（{missing_hosts} 台主机待采集）",
             "accent_class": "is-info",
             "icon": "network",
@@ -463,6 +491,7 @@ class PhysicalHostListView(SearchableListView):
             for index, row in enumerate(channel_rows)
         ]
         for host in context.get("object_list", []):
+            host.matched_guest_ips = self._guest_matches.get(host.pk, [])
             host.resource_refresh_status = {} if host.collection_disabled else (cache.get(xen_key(host.pk) + ":resource") or {})
             try:
                 host.memory_remaining_low = float(host.memory_remaining or 0) < 20

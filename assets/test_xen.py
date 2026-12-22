@@ -39,6 +39,30 @@ class VMMatchingTests(SimpleTestCase):
         self.assertEqual(match_guests([old], [{"uuid": "new", "ips": [old.vm_ip]}]), {})
 
 
+class HostGuestSearchTests(SimpleTestCase):
+    def test_guest_ip_matches_before_pagination(self):
+        from assets.views import PhysicalHostListView
+
+        for query, expected in (
+            ("192.0.2.11", {7: ["192.0.2.11"]}),
+            ("192.0.2.", {7: ["192.0.2.11"], 8: ["192.0.2.111"]}),
+            ("DELL", {}),
+            ("", {}),
+        ):
+            with self.subTest(query=query):
+                view = PhysicalHostListView()
+                view.setup(RequestFactory().get("/", {"q": query}))
+                view._host_guests = {
+                    7: [{"ips": ["198.51.100.1", "192.0.2.11"]}],
+                    8: [{"ips": ["192.0.2.111"]}],
+                    9: None,
+                    10: [{"ips": []}],
+                }
+                self.assertEqual(view._guest_matches, expected)
+                if expected:
+                    self.assertIn(("pk__in", list(expected)), view.get_search_filter(query).children)
+
+
 class VMStateSearchTests(SimpleTestCase):
     def test_state_search_matches_display_and_keeps_card_filters(self):
         from assets.views import VirtualMachineListView

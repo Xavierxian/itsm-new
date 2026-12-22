@@ -5,8 +5,8 @@
                 {% if show_bulk_delete %}<th scope="col" class="asset-select-column"><input type="checkbox" data-bulk-select-all aria-label="全选当前页"></th>{% endif %}
                 <th scope="col">{% if vm %}虚拟机 / 宿主机{% else %}服务器 / 型号{% endif %}</th>
                 <th scope="col">{% if vm %}环境 / 状态{% else %}采购信息{% endif %}</th>
-                <th scope="col">{% if vm %}系统 / 配置{% else %}内存 / 磁盘{% endif %}</th>
-                {% if not vm %}<th scope="col">已用 / 剩余</th>{% endif %}
+                <th scope="col">{% if vm %}系统 / 配置{% else %}总内存 / 已用 / 剩余{% endif %}</th>
+                {% if not vm %}<th scope="col">总磁盘 / 已用 / 剩余</th>{% endif %}
                 <th scope="col">端口 / 密码</th>
                 {% if vm %}<th scope="col" class="mapping-column">外网映射</th>{% endif %}
                 <th scope="col">{% if vm %}申请人 / 用途{% else %}部门 / 用途{% endif %}</th>
@@ -16,7 +16,7 @@
         </thead>
         <tbody>
             {% for obj in object_list %}
-                <tr {% if not vm and obj.can_list_guests %}class="xen-host" data-guests-url="{% url 'assets:host-guests' obj.pk %}"{% endif %}>
+                <tr {% if not vm and obj.can_list_guests %}class="xen-host" data-guests-url="{% url 'assets:host-guests' obj.pk %}"{% if obj.matched_guest_ips %} data-matched-ips="{{ obj.matched_guest_ips|join:',' }}"{% endif %}{% endif %}>
                     {% if show_bulk_delete %}<td class="asset-select-cell"><input type="checkbox" name="selected_ids" value="{{ obj.pk }}" data-bulk-select aria-label="选择 {{ obj.server_ip|default:obj.vm_ip }}"></td>{% endif %}
                     <th scope="row" class="asset-id">
                         {% if vm %}
@@ -46,11 +46,11 @@
                             {{ obj.purchase_channel|default:"-" }}<small>{{ obj.purchase_date|default:"-" }}</small>
                         {% endif %}
                     </td>
-                    <td data-label="{% if vm %}系统 / 配置{% else %}内存 / 磁盘{% endif %}">
+                    <td {% if not vm %}class="host-capacity" {% endif %}data-label="{% if vm %}系统 / 配置{% else %}总内存 / 已用 / 剩余{% endif %}">
                         {% if vm %}
                             {{ obj.os_summary|default:"-" }}<small>{{ obj.spec_compact|default:"-" }}</small>
                         {% else %}
-                            {{ obj.memory|default:"-" }} / {{ obj.disk|default:"-" }}
+                            {{ obj.memory|default:"-" }} / {{ obj.memory_used|default:"-" }} / <span class="{% if obj.memory_remaining_low %}resource-low{% endif %}">{{ obj.memory_remaining|default:"-" }}</span>
                             <small class="resource-refresh-status" id="resource-status-{{ obj.pk }}" data-state="{{ obj.resource_refresh_status.state|default:'' }}" data-refresh-url="{% url 'assets:host-refresh-one' obj.pk %}">
                                 {% if obj.resource_refresh_status.state == "success" %}
                                     刷新成功
@@ -62,9 +62,8 @@
                         {% endif %}
                     </td>
                     {% if not vm %}
-                    <td data-label="已用 / 剩余">
-                        内存 {{ obj.memory_used|default:"-" }} / <span class="{% if obj.memory_remaining_low %}resource-low{% endif %}">{{ obj.memory_remaining|default:"-" }}</span>
-                        <small>磁盘 {{ obj.disk_used|default:"-" }} / <span class="{% if obj.disk_remaining_low %}resource-low{% endif %}">{{ obj.disk_remaining|default:"-" }}</span></small>
+                    <td class="host-capacity" data-label="总磁盘 / 已用 / 剩余">
+                        {{ obj.disk|default:"-" }} / {{ obj.disk_used|default:"-" }} / <span class="{% if obj.disk_remaining_low %}resource-low{% endif %}">{{ obj.disk_remaining|default:"-" }}</span>
                     </td>
                     {% endif %}
                     <td data-label="端口 / 密码">

@@ -290,9 +290,13 @@ def _changes(obj, prefix=""):
 
     rows = []
     for field in obj.changed_fields:
-        diff = "已变更（内容保密）" if is_sensitive_field(field) else (
-            f"{value(obj.before_snapshot, field)} → {value(obj.after_snapshot, field)}")
-        rows.append(_build_detail(prefix + _field_label(field), diff))
+        label = prefix + _field_label(field)
+        if is_sensitive_field(field):
+            rows.append({"label": label, "private": True, "value": "已变更（内容保密）"})
+            continue
+        before = value(obj.before_snapshot, field)
+        after = value(obj.after_snapshot, field)
+        rows.append({"label": label, "before": before, "after": after, "value": f"{before} → {after}"})
     return rows
 
 
