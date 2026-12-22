@@ -5,6 +5,7 @@ from functools import cached_property
 from ipaddress import IPv4Address
 
 from django.contrib import messages
+from django.contrib.auth.decorators import login_required, permission_required
 from django.contrib.auth.mixins import LoginRequiredMixin, PermissionRequiredMixin
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
@@ -20,6 +21,9 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from django.views import View
+from django.views.decorators.cache import never_cache
+from django.views.decorators.debug import sensitive_variables
+from django.views.decorators.http import require_POST
 from django.views.generic import TemplateView
 
 from assets.domain_scanner import (
@@ -45,6 +49,7 @@ from assets.forms import (
     VirtualMachineForm,
 )
 from assets.models import Namespace, PhysicalHost, PurchaseDetail, QualificationManagement, VirtualMachine
+from core.secret_store import MASKED_SECRET_PLACEHOLDER
 from core.views import ManagedCreateView, ManagedUpdateView, SearchableListView
 from logs.utils import log_operation
 from mappings.models import DNSRecord, PortMapping
@@ -502,6 +507,25 @@ class PhysicalHostListView(SearchableListView):
             except (TypeError, ValueError):
                 host.disk_remaining_low = False
         return context
+
+
+@login_required
+@permission_required(("assets.view_physicalhost", "assets.change_physicalhost"), raise_exception=True)
+@require_POST
+@never_cache
+@sensitive_variables("password")
+def copy_host_password(request, pk):
+    host = get_object_or_404(PhysicalHost, pk=pk)
+    password = host.login_password_plaintext
+    if not password and host.login_password and not host.login_password.startswith("enc:"):
+        # Older records can still have a password in the original column.
+        password = host.login_password
+    available = bool(password and password.strip() and password.strip() != MASKED_SECRET_PLACEHOLDER)
+    log_operation(user=request.user, module="assets", action="copy_host_password",
+                  target=host, request=request, result="success" if available else "failed")
+    if not available:
+        return JsonResponse({"error": "密码不可用，请检查密码配置。"}, status=409)
+    return JsonResponse({"password": password})
 
 
 class PhysicalHostCreateView(ManagedCreateView):

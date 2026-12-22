@@ -68,12 +68,17 @@
                     {% endif %}
                     <td data-label="端口 / 密码">
                         {% if vm %}{{ obj.remote_port|default:"-" }}{% else %}{{ obj.port|default:"-" }}{% endif %}
-                        {% if not vm and obj.login_password == "[ENCRYPTED]" %}
-                            <small title="无法直接复制加密占位符">密码已加密，暂不可复制</small>
-                        {% elif vm and obj.boot_password_plaintext or not vm and obj.login_password %}
+                        {% if vm and obj.boot_password_plaintext %}
                             <button class="asset-copy" type="button"
-                                data-copy-text="{% if vm %}{{ obj.boot_password_plaintext }}{% else %}{{ obj.login_password }}{% endif %}"
+                                data-copy-text="{{ obj.boot_password_plaintext }}"
                                 data-copy-label-default="复制密码" data-copy-label-success="已复制">复制密码</button>
+                        {% elif not vm and obj.login_password %}
+                            {% if perms.assets.view_physicalhost and perms.assets.change_physicalhost %}
+                                <button class="asset-copy" type="button" data-host-password-url="{% url 'assets:host-copy-password' obj.pk %}"
+                                    data-copy-label-default="复制密码" aria-live="polite">复制密码</button>
+                            {% else %}
+                                <small>无复制权限</small>
+                            {% endif %}
                         {% else %}
                             <small>无密码</small>
                         {% endif %}

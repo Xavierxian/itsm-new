@@ -303,15 +303,15 @@
     }
 
     function bindCopyTextButtons() {
-        var copyButtons = document.querySelectorAll("[data-copy-text]");
+        var copyButtons = document.querySelectorAll("[data-copy-text], [data-host-password-url]");
         if (!copyButtons.length) {
             return;
         }
 
-        function showCopied(button, ok) {
+        function showCopied(button, ok, error) {
             var defaultLabel = button.getAttribute("data-copy-label-default") || "复制";
             var successLabel = button.getAttribute("data-copy-label-success") || "已复制";
-            var failedLabel = "复制失败";
+            var failedLabel = error || "复制失败";
             button.textContent = ok ? successLabel : failedLabel;
             window.setTimeout(function () {
                 button.textContent = defaultLabel;
@@ -337,28 +337,49 @@
             return ok;
         }
 
+        let latestCopy = 0;
         Array.prototype.forEach.call(copyButtons, function (button) {
-            button.addEventListener("click", function () {
-                var value = button.getAttribute("data-copy-text") || "";
-                if (!value) {
-                    return;
-                }
-
-                if (navigator.clipboard && navigator.clipboard.writeText) {
-                    navigator.clipboard.writeText(value).then(
-                        function () {
-                            showCopied(button, true);
-                        },
-                        function () {
-                            var ok = fallbackCopyText(value);
-                            showCopied(button, ok);
+            button.addEventListener("click", async function () {
+                const current = ++latestCopy;
+                const url = button.dataset.hostPasswordUrl;
+                let value = button.dataset.copyText;
+                try {
+                    if (url) {
+                        button.disabled = true;
+                        button.textContent = "复制中…";
+                        const response = await fetch(url, {
+                            method: "POST", mode: "same-origin", redirect: "error", cache: "no-store",
+                            headers: {"X-CSRFToken": document.querySelector("#host-guest-token input").value}
+                        });
+                        if (!response.ok) {
+                            showCopied(button, false, response.status === 409 ? "密码不可用" : "复制失败");
+                            return;
                         }
-                    );
-                    return;
+                        value = (await response.json()).password;
+                    }
+                    if (current !== latestCopy || !button.isConnected) {
+                        button.textContent = button.dataset.copyLabelDefault || "复制";
+                        return;
+                    }
+                    if (!value || (url && value === "[ENCRYPTED]")) {
+                        showCopied(button, false);
+                        return;
+                    }
+                    if (navigator.clipboard && navigator.clipboard.writeText) {
+                        try {
+                            await navigator.clipboard.writeText(value);
+                            showCopied(button, true);
+                            return;
+                        } catch {
+                            if (current !== latestCopy) return;
+                        }
+                    }
+                    showCopied(button, fallbackCopyText(value));
+                } catch {
+                    showCopied(button, false);
+                } finally {
+                    if (url) button.disabled = false;
                 }
-
-                var ok = fallbackCopyText(value);
-                showCopied(button, ok);
             });
         });
     }

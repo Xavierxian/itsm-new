@@ -3,6 +3,7 @@
 from assets.inventory.xen import host_guests, refresh_all_hosts, refresh_one_host
 from assets.inventory.power import guest_power
 from assets.views import (
+    copy_host_password,
     DomainScanProgressApiView,
     DomainScanReportView,
     NamespaceCreateView,
@@ -31,6 +32,7 @@ urlpatterns = [
     path("virtual-machines/<int:pk>/edit/", VirtualMachineUpdateView.as_view(), name="vm-edit"),
     path("physical-hosts/", PhysicalHostListView.as_view(), name="host-list"),
     path("physical-hosts/create/", PhysicalHostCreateView.as_view(), name="host-create"),
+    path("physical-hosts/<int:pk>/copy-password/", copy_host_password, name="host-copy-password"),
     path("physical-hosts/<int:pk>/guests/", host_guests, name="host-guests"),
     path("physical-hosts/<int:pk>/guests/power/", guest_power, name="guest-power"),
     path("physical-hosts/refresh-all/", refresh_all_hosts, name="host-refresh-all"),
