@@ -1,10 +1,12 @@
 <div class="asset-scroll" tabindex="0" aria-label="{{ page_title }}列表">
-    <table class="asset-table" aria-label="{{ page_title }}">
+    <table class="asset-table{% if not vm %} physical-asset-table{% endif %}" aria-label="{{ page_title }}">
         <thead>
             <tr>
+                {% if show_bulk_delete %}<th scope="col" class="asset-select-column"><input type="checkbox" data-bulk-select-all aria-label="全选当前页"></th>{% endif %}
                 <th scope="col">{% if vm %}虚拟机 / 宿主机{% else %}服务器 / 型号{% endif %}</th>
                 <th scope="col">{% if vm %}环境 / 状态{% else %}采购信息{% endif %}</th>
                 <th scope="col">{% if vm %}系统 / 配置{% else %}内存 / 磁盘{% endif %}</th>
+                {% if not vm %}<th scope="col">已用 / 剩余</th>{% endif %}
                 <th scope="col">端口 / 密码</th>
                 {% if vm %}<th scope="col" class="mapping-column">外网映射</th>{% endif %}
                 <th scope="col">{% if vm %}申请人 / 用途{% else %}部门 / 用途{% endif %}</th>
@@ -14,13 +16,23 @@
         </thead>
         <tbody>
             {% for obj in object_list %}
-                <tr>
+                <tr {% if not vm and obj.can_list_guests %}class="xen-host" data-guests-url="{% url 'assets:host-guests' obj.pk %}"{% endif %}>
+                    {% if show_bulk_delete %}<td class="asset-select-cell"><input type="checkbox" name="selected_ids" value="{{ obj.pk }}" data-bulk-select aria-label="选择 {{ obj.server_ip|default:obj.vm_ip }}"></td>{% endif %}
                     <th scope="row" class="asset-id">
                         {% if vm %}
-                            {{ obj.vm_ip|default:"-" }}
-                            <small>{{ obj.host_ip|default:"-" }}</small>
+                            <span class="vm-ip-stack" title="{{ obj.xenguestlink.name }}">
+                                <span>{{ obj.vm_ip|default:"IP 待补充" }}<small>{{ obj.host_ip|default:"-" }}</small></span>
+                                <span class="vm-resource-sync vm-resource-sync-{{ obj.resource_sync_status }}">{% if obj.resource_sync_status == "normal" %}正常{% elif obj.resource_sync_status == "pending" %}待采集{% else %}异常，请确认{% endif %}</span>
+                            </span>
+                            {% if not obj.vm_ip and obj.xenguestlink.name %}<small>{{ obj.xenguestlink.name }}</small>{% endif %}
                         {% else %}
+                            {% if obj.can_list_guests %}
+                            <button type="button" class="xen-toggle" aria-expanded="false" aria-controls="guests-{{ obj.pk }}" aria-label="查看 {{ obj.server_ip }} 的运行中虚拟机">
+                                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg>{{ obj.server_ip|default:"-" }}
+                            </button>
+                            {% else %}
                             {{ obj.server_ip|default:"-" }}
+                            {% endif %}
                             <small>{{ obj.model_name|default:"-" }}</small>
                         {% endif %}
                     </th>
@@ -28,7 +40,7 @@
                         {% if vm %}
                             <div class="asset-tags">
                                 <span class="vm-env-pill">{{ obj.environment_label|default:"-" }}</span>
-                                <span class="vm-status-pill vm-status-{{ obj.in_use_tone }}">{{ obj.in_use_label }}</span>
+                                <span class="vm-status-pill vm-status-{{ obj.synced_power_tone|default:obj.in_use_tone }}">{% if obj.synced_power_label %}{{ obj.synced_power_label }}{% else %}{{ obj.in_use_label }}{% endif %}</span>
                             </div>
                         {% else %}
                             {{ obj.purchase_channel|default:"-" }}<small>{{ obj.purchase_date|default:"-" }}</small>
@@ -38,9 +50,23 @@
                         {% if vm %}
                             {{ obj.os_summary|default:"-" }}<small>{{ obj.spec_compact|default:"-" }}</small>
                         {% else %}
-                            {{ obj.memory|default:"-" }} / {{ obj.disk|default:"-" }}<small>剩余可开 {{ obj.remaining_capacity|default:"-" }}</small>
+                            {{ obj.memory|default:"-" }} / {{ obj.disk|default:"-" }}
+                            <small class="resource-refresh-status" id="resource-status-{{ obj.pk }}" data-state="{{ obj.resource_refresh_status.state|default:'' }}" data-refresh-url="{% url 'assets:host-refresh-one' obj.pk %}">
+                                {% if obj.resource_refresh_status.state == "success" %}
+                                    刷新成功
+                                {% elif obj.resource_refresh_status.state == "failed" %}
+                                    刷新失败：{{ obj.resource_refresh_status.error }}
+                                    <button type="button" class="xen-resource-refresh" data-refresh-url="{% url 'assets:host-refresh-one' obj.pk %}">刷新</button>
+                                {% elif obj.resource_refresh_status.state == "running" %}正在刷新{% elif obj.resource_refresh_status.state == "queued" %}等待刷新{% endif %}
+                            </small>
                         {% endif %}
                     </td>
+                    {% if not vm %}
+                    <td data-label="已用 / 剩余">
+                        内存 {{ obj.memory_used|default:"-" }} / <span class="{% if obj.memory_remaining_low %}resource-low{% endif %}">{{ obj.memory_remaining|default:"-" }}</span>
+                        <small>磁盘 {{ obj.disk_used|default:"-" }} / <span class="{% if obj.disk_remaining_low %}resource-low{% endif %}">{{ obj.disk_remaining|default:"-" }}</span></small>
+                    </td>
+                    {% endif %}
                     <td data-label="端口 / 密码">
                         {% if vm %}{{ obj.remote_port|default:"-" }}{% else %}{{ obj.port|default:"-" }}{% endif %}
                         {% if vm and obj.boot_password_plaintext or not vm and obj.login_password %}
@@ -73,8 +99,21 @@
                         </td>
                     {% endif %}
                     <td class="asset-purpose" data-label="{% if vm %}申请人 / 用途{% else %}部门 / 用途{% endif %}">
-                        {% if vm %}{{ obj.applicant|default:"-" }}{% else %}{{ obj.department|default:"-" }}{% endif %}
-                        <small>{{ obj.purpose|default:"-" }}</small>
+                        {% if vm %}
+                            {% with applicant=obj.applicant.strip purpose=obj.purpose.strip %}
+                                {% if applicant and purpose %}
+                                    {{ applicant }}<small>{{ purpose }}</small>
+                                {% elif applicant %}
+                                    {{ applicant }}<small><span class="vm-info-warning">需要补充资料（用途）</span></small>
+                                {% elif purpose %}
+                                    <span class="vm-info-warning">需要补充资料（申请人）</span><small>{{ purpose }}</small>
+                                {% else %}
+                                    <span class="vm-info-warning">需要补充资料</span>
+                                {% endif %}
+                            {% endwith %}
+                        {% else %}
+                            {{ obj.department|default:"-" }}<small>{{ obj.purpose|default:"-" }}</small>
+                        {% endif %}
                     </td>
                     {% if vm %}
                         <td class="asset-dates" data-label="开通 / 结束日期">
@@ -83,17 +122,62 @@
                         </td>
                     {% endif %}
                     <td class="asset-action">
-                        {% if vm and perms.assets.change_virtualmachine %}
-                            <a href="{% url 'assets:vm-edit' obj.pk %}">编辑详情</a>
-                        {% elif not vm and perms.assets.change_physicalhost %}
-                            <a href="{% url 'assets:host-edit' obj.pk %}">编辑详情</a>
-                        {% else %}
-                            <span class="table-muted">仅查看</span>
-                        {% endif %}
+                        <details class="asset-more-menu">
+                            <summary>更多</summary>
+                            <div class="asset-more-panel">
+                                {% if vm and perms.assets.change_virtualmachine %}
+                                    <a href="{% url 'assets:vm-edit' obj.pk %}?next={{ request.get_full_path|urlencode }}">编辑</a>
+                                {% elif not vm and perms.assets.change_physicalhost %}
+                                    <a href="{% url 'assets:host-edit' obj.pk %}?next={{ request.get_full_path|urlencode }}">编辑</a>
+                                {% endif %}
+                                {% if vm and perms.assets.delete_virtualmachine %}
+                                    <form method="post" action="{% url 'assets:vm-edit' obj.pk %}" data-inline-delete data-delete-name="{{ obj.vm_ip|default:'这条虚拟机资产记录' }}">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="_action" value="delete">
+                                        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                                        <button type="submit">删除</button>
+                                    </form>
+                                {% elif not vm and perms.assets.delete_physicalhost %}
+                                    <form method="post" action="{% url 'assets:host-edit' obj.pk %}" data-inline-delete data-delete-name="{{ obj.server_ip|default:'这条物理机记录' }}">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="_action" value="delete">
+                                        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                                        <button type="submit">删除</button>
+                                    </form>
+                                {% endif %}
+                            </div>
+                        </details>
                     </td>
                 </tr>
+                {% if not vm and obj.can_list_guests %}
+                <tr class="xen-detail" id="guests-{{ obj.pk }}" hidden>
+                    <td colspan="7">
+                        <div class="xen-head">
+                            <strong>虚拟机列表</strong>
+                            <span role="status"></span><span class="xen-countdown" data-xen-timer>--:--</span>
+                            <button type="button" class="xen-refresh">刷新</button>
+                        </div>
+                        <div class="xen-scroll">
+                            <div class="xen-grid" role="table" aria-label="{{ obj.server_ip }} 的虚拟机" hidden
+                                 data-host="{{ obj.server_ip }}" {% if perms.assets.change_xenpower %}data-power-url="{% url 'assets:guest-power' obj.pk %}"{% endif %}>
+                                <div role="row">
+                                    <span role="columnheader">虚拟机名称</span>
+                                    <span role="columnheader">IP 地址</span>
+                                    <span role="columnheader">MAC 地址</span>
+                                    <span role="columnheader">CPU</span>
+                                    <span role="columnheader">内存</span>
+                                    <span role="columnheader">磁盘</span>
+                                    <span role="columnheader">状态</span>
+                                    <span role="columnheader">操作</span>
+                                </div>
+                                <div role="rowgroup"></div>
+                            </div>
+                        </div>
+                    </td>
+                </tr>
+                {% endif %}
             {% empty %}
-                <tr class="asset-empty"><td colspan="{% if vm %}8{% else %}6{% endif %}">暂无匹配的资产记录</td></tr>
+                <tr class="asset-empty"><td colspan="{% if vm %}8{% else %}7{% endif %}">暂无匹配的资产记录</td></tr>
             {% endfor %}
         </tbody>
     </table>

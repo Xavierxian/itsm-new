@@ -77,6 +77,7 @@ class SSHSession:
         connect_timeout: float,
         command_timeout: float,
         preferred_key: str = "",
+        trusted_key: paramiko.PKey | None = None,
     ) -> None:
         self.connection = connection
         self.command_timeout = command_timeout
@@ -84,6 +85,10 @@ class SSHSession:
         known_hosts = os.getenv("ITSM_INVENTORY_KNOWN_HOSTS", "").strip()
         if known_hosts:
             self.client.load_host_keys(known_hosts)
+            self.client.set_missing_host_key_policy(paramiko.RejectPolicy())
+        elif trusted_key is not None:
+            endpoint = connection.host if connection.port == 22 else f"[{connection.host}]:{connection.port}"
+            self.client.get_host_keys().add(endpoint, trusted_key.get_name(), trusted_key)
             self.client.set_missing_host_key_policy(paramiko.RejectPolicy())
         else:
             self.client.set_missing_host_key_policy(PlatformHostKeys())
@@ -128,9 +133,15 @@ class SSHSession:
                 command,
                 timeout=timeout or self.command_timeout,
             )
-            stdout_data = stdout.read()
-            stderr_data = stderr.read()
-            exit_status = stdout.channel.recv_exit_status()
+            channel = stdout.channel
+            channel.settimeout(timeout or self.command_timeout)
+            try:
+                stdout_data = stdout.read()
+                stderr_data = stderr.read()
+                exit_status = channel.recv_exit_status()
+            finally:
+                channel.close()
+                stderr.channel.close()
             result = CommandResult(
                 stdout=stdout_data.decode("utf-8", errors="replace"),
                 stderr=stderr_data.decode("utf-8", errors="replace"),

@@ -13,9 +13,11 @@ READ = ("view",)
 MODULES = (
     ("映射管理", "端口映射", "mappings.portmapping", CRUD),
     ("映射管理", "域名映射 / 域名扫描", "mappings.domainmapping", READ),
+    ("网络管理", "ARP连接", "core.arpconnection", READ),
     ("资产管理", "虚拟机", "assets.virtualmachine", CRUD),
     ("资产管理", "服务扫描（编辑可采集）", "assets.serviceinventoryjob", ("view", "change")),
     ("资产管理", "物理机", "assets.physicalhost", CRUD),
+    ("资产管理", "虚拟机开关机", "assets.xenpower", ("change",)),
     ("资产管理", "命名空间", "assets.namespace", CRUD),
     ("资产管理", "资质管理", "assets.qualificationmanagement", CRUD),
     ("资产管理", "采购明细", "assets.purchasedetail", CRUD[1:]),

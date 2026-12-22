@@ -1,6 +1,7 @@
 ﻿import json
 from datetime import timedelta
 from decimal import Decimal, InvalidOperation
+from functools import cached_property
 
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin, PermissionRequiredMixin
@@ -8,6 +9,7 @@ from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Count, Q
+from django.core.cache import cache
 from django.db.models.functions import Trim
 from django.http import HttpResponse, JsonResponse
 from django.template.loader import render_to_string
@@ -115,6 +117,17 @@ class VirtualMachineListView(SearchableListView):
         mapped_ips = PortMapping.objects.exclude(private_ip="").order_by().values("private_ip")
         return queryset.alias(guest_ip=Trim("vm_ip")).filter(guest_ip__in=mapped_ips)
 
+    def get_search_filter(self, query):
+        term = query.casefold()
+        if term in {"开机", "运行", "running", "on"}:
+            wanted = "开机"
+        elif term in {"关机", "停止", "已停止", "stopped", "halted", "off"}:
+            wanted = "关机"
+        else:
+            return super().get_search_filter(query)
+        return Q(pk__in=[pk for pk, state in self._guest_states.items()
+                         if self._power_label(state) == wanted])
+
     def get_queryset(self):
         queryset = self._base_queryset()
         if self.request.GET.get("mapped") == "1":
@@ -124,7 +137,47 @@ class VirtualMachineListView(SearchableListView):
             queryset = queryset.filter(Q(os_name__isnull=True) | Q(os_name__exact=""))
         elif os_filter:
             queryset = queryset.filter(os_name__iexact=os_filter)
+        sync_filter = self.request.GET.get("sync", "").strip().lower()
+        if sync_filter in {"normal", "missing"}:
+            queryset = queryset.filter(pk__in=self._sync_status_ids(queryset, sync_filter))
         return queryset
+
+    @staticmethod
+    def _power_label(state):
+        return "开机" if state == "running" else "关机" if state else ""
+
+    @cached_property
+    def _guest_states(self):
+        """Use the same one-to-one matching rules as the collector."""
+        from assets.inventory.xen import xen_key
+        from assets.inventory.vm_sync import match_guests
+        machines = {}
+        for asset in self.model.objects.select_related("xenguestlink").only(
+            "pk", "host_ip", "vm_ip", "xenguestlink"
+        ):
+            machines.setdefault((asset.host_ip or "").strip(), []).append(asset)
+        hosts = {
+            ip.strip(): xen_key(pk)
+            for pk, ip in PhysicalHost.objects.filter(
+                purpose=PhysicalHost.XEN_PURPOSE, server_ip__in=list(machines)
+            ).values_list("pk", "server_ip") if ip
+        }
+        snapshots = cache.get_many(list(hosts.values()))
+        result = {}
+        self.pending_assets = set()
+        for host, key in hosts.items():
+            guests = (snapshots.get(key) or {}).get("guests")
+            if guests is None:
+                self.pending_assets.update(asset.pk for asset in machines[host])
+                continue
+            for index, asset in match_guests(machines[host], guests).items():
+                result[asset.pk] = guests[index].get("power_state", "")
+        return result
+
+    def _sync_status_ids(self, queryset, wanted):
+        states = self._guest_states
+        return [pk for pk in queryset.values_list("pk", flat=True)
+                if pk not in self.pending_assets and (pk in states) == (wanted == "normal")]
 
     def _attach_mappings(self, machines, *, interface=None):
         can_view = self.request.user.has_perm("mappings.view_portmapping")
@@ -159,6 +212,15 @@ class VirtualMachineListView(SearchableListView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         self._attach_mappings(context["object_list"])
+        from django.db.models import prefetch_related_objects
+        prefetch_related_objects(context["object_list"], "xenguestlink")
+        for vm in context["object_list"]:
+            vm.resource_sync_status = "normal" if vm.pk in self._guest_states else "missing"
+            if vm.pk in self.pending_assets:
+                vm.resource_sync_status = "pending"
+            vm.synced_power_state = self._guest_states.get(vm.pk, "")
+            vm.synced_power_label = self._power_label(vm.synced_power_state)
+            vm.synced_power_tone = "success" if vm.synced_power_state == "running" else "danger" if vm.synced_power_state else "neutral"
         base_queryset = self._base_queryset()
         total_count = base_queryset.count()
         mapped_only = self.request.GET.get("mapped") == "1"
@@ -190,22 +252,32 @@ class VirtualMachineListView(SearchableListView):
             "ubuntu": "os-ubuntu",
             "xenserver": "network",
         }
+        missing_count = len(self._sync_status_ids(base_queryset, "missing"))
+        active_sync_filter = self.request.GET.get("sync", "").strip().lower()
         context["summary_cards"] = [
             {
                 "value": total_count,
                 "label": "Total",
                 "accent_class": "is-primary",
                 "icon": "stack",
-                "filter_url": self.build_list_url(os="", mapped=""),
-                "is_active": not active_os_filter and not mapped_only,
+                "filter_url": self.build_list_url(os="", mapped="", sync=""),
+                "is_active": not active_os_filter and not mapped_only and not active_sync_filter,
+            },
+            {
+                "value": missing_count,
+                "label": "异常待确认",
+                "accent_class": "is-warning",
+                "icon": "warning",
+                "filter_url": self.build_list_url(os="", mapped="", sync="missing"),
+                "is_active": active_sync_filter == "missing",
             },
             {
                 "value": self._mapped_machines(base_queryset).count(),
                 "label": "有外网映射",
                 "accent_class": "is-info",
                 "icon": "globe",
-                "filter_url": self.build_list_url(os="", mapped="1"),
-                "is_active": mapped_only,
+                "filter_url": self.build_list_url(os="", mapped="1", sync=""),
+                "is_active": mapped_only and not active_sync_filter,
             },
         ] + [
             {
@@ -213,7 +285,7 @@ class VirtualMachineListView(SearchableListView):
                 "label": os_label,
                 "accent_class": accent_cycle[(index + 1) % len(accent_cycle)],
                 "icon": os_icon_map.get(os_key, "network"),
-                "filter_url": self.build_list_url(mapped="", os="__empty__" if os_label == "未填写" else os_label),
+                "filter_url": self.build_list_url(mapped="", os="__empty__" if os_label == "未填写" else os_label, sync=""),
                 "is_active": (active_os_filter == "__empty__" if os_label == "未填写" else active_os_filter == os_label.casefold()),
             }
             for index, (os_key, os_label, count) in enumerate(sorted_os_stats)
@@ -235,6 +307,15 @@ class VirtualMachineUpdateView(ManagedUpdateView):
     permission_required = "assets.change_virtualmachine"
     page_title = "编辑虚拟机资产"
     success_url = reverse_lazy("assets:vm-list")
+
+    def get_success_url(self):
+        next_url = self.request.POST.get("next") or self.request.GET.get("next") or self.request.META.get("HTTP_REFERER")
+        if next_url and url_has_allowed_host_and_scheme(next_url, {self.request.get_host()}, require_https=self.request.is_secure()):
+            if next_url.startswith("http://") or next_url.startswith("https://"):
+                from urllib.parse import urlsplit
+                next_url = urlsplit(next_url).path + (("?" + urlsplit(next_url).query) if urlsplit(next_url).query else "")
+            return next_url
+        return super().get_success_url()
 
     def post(self, request, *args, **kwargs):
         if request.POST.get("_action") == "delete":
@@ -272,9 +353,8 @@ class VirtualMachineUpdateView(ManagedUpdateView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["show_delete_button"] = self.request.user.has_perm("assets.delete_virtualmachine")
-        context["delete_label"] = "删除"
-        context["delete_confirm_text"] = "确认删除这条虚拟机资产记录吗？"
+        context["show_delete_button"] = False
+        context["next_url"] = self.request.GET.get("next", "")
         return context
 
 
@@ -299,7 +379,6 @@ class PhysicalHostListView(SearchableListView):
         ("端口", "port"),
         ("内存", "memory"),
         ("磁盘", "disk"),
-        ("剩余可开", "remaining_capacity"),
         ("部门", "department"),
         ("用途", "purpose"),
     ]
@@ -316,11 +395,28 @@ class PhysicalHostListView(SearchableListView):
             queryset = queryset.filter(Q(purchase_channel__isnull=True) | Q(purchase_channel__exact=""))
         elif channel_filter:
             queryset = queryset.filter(purchase_channel__iexact=channel_filter)
+        purpose_filter = self.request.GET.get("purpose", "").strip()
+        if purpose_filter:
+            queryset = queryset.filter(purpose__iexact=purpose_filter)
         return queryset
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         active_channel_filter = (self.request.GET.get("channel", "").strip()).casefold()
+        active_purpose_filter = self.request.GET.get("purpose", "").strip().casefold()
+        from assets.inventory.xen import xen_key
+        xen_keys = [
+            xen_key(pk) for pk in PhysicalHost.objects.filter(
+                purpose=PhysicalHost.XEN_PURPOSE
+            ).values_list("pk", flat=True)
+        ]
+        snapshots = cache.get_many(xen_keys)
+        # Each host snapshot already groups network interfaces by VM UUID.
+        guest_lists = [
+            snapshot["guests"] for snapshot in snapshots.values()
+            if isinstance(snapshot, dict) and isinstance(snapshot.get("guests"), list)
+        ]
+        missing_hosts = len(xen_keys) - len(guest_lists)
         base_queryset = self._base_queryset()
         total_count = base_queryset.count()
         channel_rows = (
@@ -337,9 +433,21 @@ class PhysicalHostListView(SearchableListView):
                 "accent_class": "is-primary",
                 "icon": "network",
                 "filter_url": self.build_list_url(channel=""),
-                "is_active": not active_channel_filter,
+                "is_active": not active_channel_filter and not active_purpose_filter,
             }
-        ] + [
+        ] + [{
+            "value": base_queryset.filter(purpose=PhysicalHost.XEN_PURPOSE).count(),
+            "label": "虚拟化主机",
+            "accent_class": "is-success",
+            "icon": "stack",
+            "filter_url": self.build_list_url(purpose=PhysicalHost.XEN_PURPOSE),
+            "is_active": active_purpose_filter == PhysicalHost.XEN_PURPOSE.casefold(),
+        }, {
+            "value": sum(map(len, guest_lists)) if guest_lists or not xen_keys else "—",
+            "label": "虚拟机总数" if not missing_hosts else f"虚拟机总数（{missing_hosts} 台主机待采集）",
+            "accent_class": "is-info",
+            "icon": "network",
+        }] + [
             {
                 "value": row["total"],
                 "label": (row["purchase_channel"] or "未填写"),
@@ -354,6 +462,16 @@ class PhysicalHostListView(SearchableListView):
             }
             for index, row in enumerate(channel_rows)
         ]
+        for host in context.get("object_list", []):
+            host.resource_refresh_status = {} if host.collection_disabled else (cache.get(xen_key(host.pk) + ":resource") or {})
+            try:
+                host.memory_remaining_low = float(host.memory_remaining or 0) < 20
+            except (TypeError, ValueError):
+                host.memory_remaining_low = False
+            try:
+                host.disk_remaining_low = float(host.disk_remaining or 0) < 200
+            except (TypeError, ValueError):
+                host.disk_remaining_low = False
         return context
 
 
@@ -371,6 +489,15 @@ class PhysicalHostUpdateView(ManagedUpdateView):
     permission_required = "assets.change_physicalhost"
     page_title = "编辑物理机"
     success_url = reverse_lazy("assets:host-list")
+
+    def get_success_url(self):
+        next_url = self.request.POST.get("next") or self.request.GET.get("next") or self.request.META.get("HTTP_REFERER")
+        if next_url and url_has_allowed_host_and_scheme(next_url, {self.request.get_host()}, require_https=self.request.is_secure()):
+            if next_url.startswith("http://") or next_url.startswith("https://"):
+                from urllib.parse import urlsplit
+                next_url = urlsplit(next_url).path + (("?" + urlsplit(next_url).query) if urlsplit(next_url).query else "")
+            return next_url
+        return super().get_success_url()
 
     def post(self, request, *args, **kwargs):
         if request.POST.get("_action") == "delete":
@@ -408,9 +535,8 @@ class PhysicalHostUpdateView(ManagedUpdateView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["show_delete_button"] = self.request.user.has_perm("assets.delete_physicalhost")
-        context["delete_label"] = "删除"
-        context["delete_confirm_text"] = "确认删除这条物理机记录吗？"
+        context["show_delete_button"] = False
+        context["next_url"] = self.request.GET.get("next", "")
         return context
 
 

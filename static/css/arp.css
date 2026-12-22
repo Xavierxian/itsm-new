@@ -1,0 +1,43 @@
+#arp-panel .panel-head-v2 {
+    align-items: center;
+    flex-wrap: wrap;
+}
+#arp-panel h3 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 400;
+    line-height: 1.5;
+    letter-spacing: 0;
+    color: var(--ink, #24344b);
+}
+.arp-heading, .arp-meta, .arp-clock {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+}
+.arp-clock {
+    gap: 6px;
+    padding: 3px 9px;
+    border-radius: 6px;
+    background: #367af510;
+    color: #285fb9;
+    font-size: 12px;
+    line-height: 18px;
+}
+[data-theme=dark] .arp-clock { color: #94bfff; background: #498fff20; }
+.arp-clock svg {
+    width: 14px;
+    height: 14px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+}
+#arp-timer { font-variant-numeric: tabular-nums; font-weight: 500; }
+.arp-meta {
+    margin-top: 6px;
+    font-size: 12px;
+    color: var(--muted, #65748a);
+    font-variant-numeric: tabular-nums;
+}

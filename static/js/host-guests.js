@@ -1,0 +1,249 @@
+(() => {
+    const refreshAll = document.querySelector("#refresh-all-hosts-form");
+    async function refreshOne(button) {
+        const original = button.textContent;
+        button.disabled = true;
+        button.textContent = "已加入队列";
+        try {
+            const token = document.querySelector("#host-guest-token input").value;
+            const response = await fetch(button.dataset.refreshUrl, {method: "POST", headers: {"X-CSRFToken": token}});
+            const data = await response.json();
+            button.textContent = response.ok ? data.message : (data.error || "刷新失败");
+            if (response.ok && refreshAll) setTimeout(() => window.location.reload(), 2500);
+        } catch { button.textContent = "刷新失败"; }
+        finally { setTimeout(() => { button.disabled = false; button.textContent = original; }, 4000); }
+    }
+    if (refreshAll) {
+        async function pollResourceStatus(showResult = false) {
+            try {
+                const response = await fetch(refreshAll.action, {cache: "no-store"});
+                const data = await response.json();
+                let pending = false;
+                let failed = 0;
+                for (const [pk, status] of Object.entries(data.statuses || {})) {
+                    const element = document.querySelector(`#resource-status-${pk}`);
+                    if (!element) continue;
+                    element.dataset.state = status.state || "";
+                    const retryLeft = status.retry_at ? Math.max(0, Math.ceil(status.retry_at - Date.now() / 1000)) : 0;
+                    element.textContent = status.state === "success" ? "刷新成功" : status.state === "failed" ? `刷新失败：${status.error || "未知错误"}${retryLeft ? `，${retryLeft} 秒后重试` : ""}` : status.state === "running" ? "正在刷新" : status.state === "queued" ? "等待刷新" : "";
+                    if (status.state === "failed") {
+                        const retry = document.createElement("button");
+                        retry.type = "button";
+                        retry.className = "xen-resource-refresh";
+                        retry.dataset.refreshUrl = element.dataset.refreshUrl;
+                        retry.textContent = "刷新";
+                        element.append(" ", retry);
+                        retry.addEventListener("click", () => refreshOne(retry));
+                    }
+                    pending ||= status.state === "queued" || status.state === "running";
+                    pending ||= status.state === "failed" && retryLeft > 0;
+                    if (status.state === "failed") failed++;
+                }
+                if (pending) setTimeout(() => pollResourceStatus(showResult), 3000);
+                else if (showResult) document.querySelector("#refresh-all-hosts-status").textContent = failed ? `刷新完成，${failed} 台失败` : "刷新成功";
+            } catch {}
+        }
+        refreshAll.addEventListener("submit", async event => {
+            event.preventDefault();
+            const button = refreshAll.querySelector("button");
+            button.disabled = true;
+            button.textContent = "已加入刷新队列";
+            try {
+                const response = await fetch(refreshAll.action, {method: "POST", body: new FormData(refreshAll)});
+                const data = await response.json();
+                button.textContent = response.ok ? data.message : "刷新失败，请重试";
+                if (response.ok) pollResourceStatus(true);
+            } catch {
+                button.textContent = "刷新失败，请重试";
+            } finally {
+                setTimeout(() => { button.disabled = false; button.textContent = "刷新物理机资源"; }, 4000);
+            }
+        });
+        pollResourceStatus();
+    }
+    for (const button of document.querySelectorAll(".xen-resource-refresh")) {
+        button.addEventListener("click", () => refreshOne(button));
+    }
+    const token = document.querySelector("#host-guest-token input").value;
+    const dialog = document.getElementById("vm-power-dialog");
+    dialog.querySelectorAll("[data-dismiss]").forEach(button => {
+        button.addEventListener("click", () => dialog.close("cancel"));
+    });
+    dialog.querySelector("[data-confirm]").addEventListener("click", () => dialog.close("confirm"));
+    dialog.addEventListener("click", event => {
+        if (event.target !== dialog) return;
+        const rect = dialog.getBoundingClientRect();
+        if (event.clientX < rect.left || event.clientX > rect.right ||
+            event.clientY < rect.top || event.clientY > rect.bottom) dialog.close("cancel");
+    });
+    function confirmPower(vm, hostIp, action, label) {
+        if (dialog.open) return false;
+        dialog.returnValue = "cancel";
+        dialog.dataset.action = action;
+        dialog.querySelector("h2").textContent = "确认" + label;
+        dialog.querySelector("[data-name]").textContent = vm.name || vm.uuid;
+        dialog.querySelector("[data-ip]").textContent = vm.ips.join("、") || "未匹配";
+        dialog.querySelector("[data-host-ip]").textContent = hostIp;
+        dialog.querySelector("#vm-power-note").textContent = action === "shutdown"
+            ? "关机会中断这台虚拟机上的服务，请确认业务已停止。"
+            : action === "force_reboot" ? "强制重启不会等待系统正常关机。服务将立即中断，未保存的数据可能丢失。"
+            : "请核对以上信息，确认后将启动这台虚拟机。";
+        dialog.querySelector("[data-confirm]").textContent = "确认" + label;
+        dialog.showModal();
+        return new Promise(resolve => {
+            dialog.addEventListener("close", () => resolve(dialog.returnValue === "confirm"), {once: true});
+        });
+    }
+    for (const host of document.querySelectorAll(".xen-host")) {
+        const toggle = host.querySelector(".xen-toggle");
+        const detail = document.getElementById(toggle.getAttribute("aria-controls"));
+        const refresh = detail.querySelector(".xen-refresh");
+        const status = detail.querySelector("[role=status]");
+        const grid = detail.querySelector(".xen-grid");
+        const body = grid.querySelector("[role=rowgroup]");
+        let deadline = null;
+        let retry = false;
+        let nextCheck = 0;
+        let checking = false;
+        let version = 0;
+        const pending = new Set();
+        function renderGuest(vm) {
+            const row = document.createElement("div");
+            row.setAttribute("role", "row");
+            const displayName = vm.name;
+            const running = vm.power_state === "running";
+            const halted = vm.power_state === "halted";
+            for (const value of [displayName, vm.ips.length ? vm.ips.join("\n") : "未匹配", vm.macs.join("\n"), vm.cpu + " 核", vm.memory, vm.disk, running ? "开机" : halted ? "关机" : "其他"]) {
+                const cell = document.createElement("span");
+                cell.setAttribute("role", "cell");
+                cell.textContent = value;
+                if (value === "开机") cell.classList.add("vm-power-on");
+                if (value === "关机") cell.classList.add("vm-power-off");
+                row.append(cell);
+            }
+            const actions = document.createElement("span");
+            actions.setAttribute("role", "cell");
+            if (!vm.uuid || !(running || halted)) {
+                actions.textContent = !vm.uuid ? "待采集" : "—";
+            } else for (const [action, label, style] of running
+                ? [["shutdown", "关机", "vm-power-off"], ["force_reboot", "强制重启", "vm-reboot"]]
+                : [["start", "开机", "vm-power-on"]]) {
+                const button = document.createElement("button");
+                button.type = "button";
+                button.className = "vm-power-action " + style;
+                button.textContent = label;
+                button.disabled = !grid.dataset.powerUrl;
+                button.title = button.disabled ? "需要虚拟机开关机权限" : label + " · " + vm.name;
+                button.addEventListener("click", () => changePower(vm, button, action, label));
+                actions.append(button);
+            }
+            row.append(actions);
+            return row;
+        }
+        async function changePower(vm, button, action, label) {
+            if (pending.has(vm.uuid) || button.disabled) return;
+            if (!await confirmPower(vm, grid.dataset.host, action, label)) return;
+            if (!button.isConnected || pending.has(vm.uuid) || button.disabled) return;
+            version++;
+            refresh.disabled = true;
+            pending.add(vm.uuid);
+            const row = button.closest('[role="row"]');
+            for (const item of row.querySelectorAll("button")) item.disabled = true;
+            button.textContent = label + "中";
+            let message;
+            try {
+                const response = await fetch(grid.dataset.powerUrl, {
+                    method: "POST", redirect: "error", headers: {"X-CSRFToken": token},
+                    body: new URLSearchParams({action, uuid: vm.uuid, host: grid.dataset.host, name: vm.name})
+                });
+                const data = await response.json();
+                if (data.power_state) vm.power_state = data.power_state;
+                message = response.ok ? "已" + label : (data.error || "操作失败，请刷新核实。");
+            } catch {
+                message = "未确认操作结果，请刷新核实，勿重复提交。";
+            } finally {
+                pending.delete(vm.uuid);
+                refresh.disabled = pending.size > 0;
+            }
+            const updated = renderGuest(vm);
+            const feedback = document.createElement("small");
+            feedback.setAttribute("role", "status");
+            feedback.textContent = message;
+            updated.lastElementChild.append(feedback);
+            row.replaceWith(updated);
+        }
+        async function load(challenge, manual = false, background = false) {
+            if (refresh.disabled || (background && (checking || dialog.open))) return;
+            const requestVersion = ++version;
+            if (background) {
+                checking = true;
+            } else {
+                refresh.disabled = true;
+                status.textContent = "正在读取主机…";
+            }
+            try {
+                const response = await fetch(host.dataset.guestsUrl, {
+                    method: manual || challenge ? "POST" : "GET", headers: {"X-CSRFToken": token}, redirect: "error",
+                    body: challenge ? new URLSearchParams({challenge}) : null,
+                    signal: background ? AbortSignal.timeout(10000) : undefined,
+                });
+                if (requestVersion !== version) return;
+                if (response.status === 403 || response.status === 404) {
+                    deadline = null;
+                    grid.hidden = true;
+                    status.textContent = "请核对主机用途和查看权限。";
+                    return;
+                }
+                const data = await response.json();
+                if (requestVersion !== version || (background && dialog.open)) return;
+                if (!response.ok) {
+                    if (background) return;
+                    status.textContent = data.error || "读取失败，请重试。";
+                    if (data.challenge) {
+                        const approve = document.createElement("button");
+                        approve.type = "button";
+                        approve.className = "xen-refresh";
+                        approve.textContent = "核验指纹";
+                        approve.onclick = () => {
+                            if (window.confirm(data.error + "\n\n已从可信渠道核对一致，确认在平台登记此公钥并连接？")) {
+                                load(data.challenge);
+                            }
+                        };
+                        status.append(" ", approve);
+                    }
+                    return;
+                }
+                deadline = Date.now() + data.remaining_ms;
+                retry = data.retry;
+                if (background && !data.remaining_ms) return;
+                const rows = data.guests.map(renderGuest);
+                body.replaceChildren(...rows);
+                grid.hidden = !rows.length;
+                status.textContent = rows.length ? rows.length + " 台" : data.remaining_ms && !retry ? "暂无虚拟机" : "";
+            } catch {
+                if (!background) status.textContent = "查询失败，请检查登录状态或重试。";
+            } finally {
+                if (background) checking = false;
+                else refresh.disabled = false;
+                if (requestVersion === version) nextCheck = Date.now() + 10000;
+            }
+        }
+        host.addEventListener("click", event => {
+            if (event.target.closest(".asset-action")) return;
+            if (event.target.closest("a,button,input,select") && !toggle.contains(event.target)) return;
+            if (!toggle.contains(event.target) && window.getSelection().toString()) return;
+            detail.hidden = !detail.hidden;
+            toggle.setAttribute("aria-expanded", String(!detail.hidden));
+            if (!detail.hidden) load();
+        });
+        refresh.addEventListener("click", () => load(null, true));
+        setInterval(() => {
+            const timer = detail.querySelector("[data-xen-timer]");
+            if (!timer || deadline === null || detail.hidden || document.hidden) return;
+            const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+            const remaining = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+            timer.textContent = left ? (retry ? "采集失败，重试倒计时 " : "") + remaining : "等待采集";
+            if (!left && Date.now() >= nextCheck) load(null, false, true);
+        }, 1000);
+    }
+})();

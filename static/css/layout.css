@@ -68,6 +68,7 @@ body .app-main-v2 .data-table th {font-weight:500}
 .asset-table :is(th,td) {padding:12px 10px;border:0;border-bottom:1px solid var(--line);vertical-align:middle;text-align:left;font-weight:400;overflow-wrap:anywhere}
 .asset-table thead th {position:sticky;top:0;z-index:1;background:var(--paper);font-size:var(--caption);font-weight:500;color:var(--muted);padding-block:10px;white-space:nowrap}
 .asset-table thead th:first-child {width:16%;border-radius:6px 0 0 6px}
+.asset-table thead th:last-child {width:88px;border-radius:0 6px 6px 0}
 .asset-table thead th:nth-child(2) {width:13%}
 .asset-table thead th:nth-child(3) {width:19%}
 .asset-table thead th:nth-child(4) {width:10%}
@@ -85,7 +86,28 @@ body .app-main-v2 .data-table th {font-weight:500}
 .vm-map-record div {font-size:12px;color:var(--muted);margin-bottom:2px}
 .vm-map-record code {font:13px/1.6 Consolas,monospace;color:inherit;background:none;padding:0;display:inline-block;max-width:100%}
 .asset-table thead th:last-child {width:88px;border-radius:0 6px 6px 0}
+.physical-asset-table thead th:nth-child(1) {width:15%}
+.physical-asset-table thead th:nth-child(2) {width:11%}
+.physical-asset-table thead th:nth-child(3) {width:13%}
+.physical-asset-table thead th:nth-child(4) {width:13%}
+.physical-asset-table thead th:nth-child(5) {width:10%}
+.physical-asset-table thead th:nth-child(6) {width:18%}
+.physical-asset-table thead th:nth-child(7) {width:10%}
+.resource-low { color:#d93636; font-weight:600 }
 .asset-table :is(th:last-child,.asset-action) {text-align:center;white-space:nowrap}
+/* Keep row menus above adjacent rows but below the sticky column headings. */
+.asset-table > tbody {isolation:isolate}
+.asset-action {position:relative}
+.asset-more-menu {position:relative;display:inline-block;text-align:center;z-index:2}
+.asset-table tbody tr:has(.asset-more-menu[open]) {position:relative;z-index:50}
+.asset-more-menu summary {list-style:none;color:var(--brand);cursor:pointer;padding:5px 0}
+.asset-more-menu summary::-webkit-details-marker {display:none}
+.asset-more-menu summary::after {content:' ▾';font-size:11px}
+.asset-more-panel {position:absolute;left:auto;right:0;top:calc(100% + 2px);transform:none;z-index:9999;width:78px;min-width:78px;padding:5px;background-color:#fff !important;opacity:1;border:1px solid var(--line-strong);border-radius:6px;box-shadow:0 8px 20px #162f5126;isolation:isolate}
+.asset-more-panel a,.asset-more-panel button {display:block;width:100%;padding:6px 10px;border:0;background:transparent;color:var(--brand);font:inherit;text-align:center;white-space:nowrap;cursor:pointer}
+.asset-more-panel form {margin:0}
+.asset-more-panel button {color:var(--danger)}
+.asset-more-panel :is(a,button):hover {background:var(--primary-soft)}
 .asset-table .asset-id {font-weight:600;font-variant-numeric:tabular-nums}
 .asset-table .asset-dates {white-space:nowrap}
 .asset-table small {display:block;font-size:var(--caption);font-weight:400;color:var(--muted);margin-top:3px;line-height:1.55}

@@ -115,7 +115,40 @@ class VirtualMachine(models.Model):
         return ""
 
 
+class XenGuestLink(models.Model):
+    asset = models.OneToOneField(VirtualMachine, on_delete=models.CASCADE, primary_key=True)
+    uuid = models.CharField(max_length=36, unique=True, null=True)
+    macs = models.JSONField(default=list)
+    name = models.TextField(blank=True)
+
+
+class XenPower(models.Model):
+    class Meta:
+        managed = False
+        verbose_name = "虚拟机开关机"
+        default_permissions = ("change",)
+
+
 class PhysicalHost(models.Model):
+    XEN_PURPOSE = "实体机虚拟化开通虚拟机使用"
+
+    @property
+    def can_list_guests(self):
+        return self.purpose == self.XEN_PURPOSE and not self.collection_disabled
+
+    @property
+    def collection_disabled(self):
+        return "停用" in (self.purpose or "")
+
+    @property
+    def collection_type(self):
+        purpose = self.purpose or ""
+        if "集群" in purpose:
+            return "ubuntu"
+        if self.can_list_guests:
+            return "xen"
+        return "unsupported"
+
     id = models.AutoField(primary_key=True, verbose_name="ID")
     server_ip = models.CharField(max_length=50, blank=True, null=True, db_column="服务器IP", verbose_name="服务器IP")
     model_name = models.CharField(max_length=50, blank=True, null=True, db_column="型号", verbose_name="型号")

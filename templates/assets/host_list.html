@@ -1,10 +1,32 @@
 {% extends 'base.html' %}
+{% load static %}
 
 {% block title %}{{ page_title }} | ITSM 平台{% endblock %}
 {% block page_title %}{{ page_title }}{% endblock %}
 {% block page_description %}{{ page_description }}{% endblock %}
 
 {% block content %}
+<link rel="stylesheet" href="{% static 'css/host-guests.css' %}?v=power-force-3">
+<form hidden id="host-guest-token">{% csrf_token %}</form>
+<script defer src="{% static 'js/host-guests.js' %}?v=xen-timer-4"></script>
+<dialog id="vm-power-dialog" aria-labelledby="vm-power-title" aria-describedby="vm-power-info vm-power-note">
+    <div class="power-heading">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v9M7 6a8 8 0 1 0 10 0"/></svg>
+        <h2 id="vm-power-title"></h2>
+        <button type="button" data-dismiss aria-label="关闭">×</button>
+    </div>
+    <dl id="vm-power-info">
+        <dt>虚拟机名称</dt><dd data-name></dd>
+        <dt>IP 地址</dt><dd data-ip></dd>
+        <dt>宿主机 IP</dt><dd data-host-ip></dd>
+    </dl>
+    <p id="vm-power-note"></p>
+    <div class="power-actions">
+        <button type="button" data-dismiss autofocus>取消</button>
+        <button type="button" data-confirm></button>
+    </div>
+</dialog>
+<script defer src="{% static 'js/asset-row-actions.js' %}"></script>
 {% if summary_cards %}
 <section class="summary-strip-v4 summary-strip-v4-portmaplike" aria-label="页面统计">
     {% for card in summary_cards %}
@@ -48,13 +70,20 @@
                 <input id="host-list-search" type="search" name="q" placeholder="按服务器IP、型号、部门、用途搜索" value="{{ query }}" data-auto-reset-input>
                 <button class="secondary-button" type="submit">筛选</button>
             </form>
+            {% if perms.assets.change_physicalhost %}
+                <form method="post" action="{% url 'assets:host-refresh-all' %}" id="refresh-all-hosts-form">
+                    {% csrf_token %}
+                    <button class="secondary-button" type="submit" id="refresh-all-hosts-button">刷新物理机资源</button>
+                    <span id="refresh-all-hosts-status" class="refresh-all-status" role="status"></span>
+                </form>
+            {% endif %}
             {% if create_url %}
                 <a class="primary-button" href="{{ create_url }}">新增记录</a>
             {% endif %}
         </div>
     </div>
 
-    {% include "assets/partials/asset_table.html" with vm=False %}
+    {% include "assets/partials/asset_table.html" with vm=False show_bulk_delete=False %}
 
     {% if is_paginated %}
         <nav class="list-pagination-v4" aria-label="分页导航">

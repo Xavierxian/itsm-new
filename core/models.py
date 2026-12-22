@@ -2,6 +2,15 @@ from django.conf import settings
 from django.db import models
 
 
+class ArpConnection(models.Model):
+    """Permission only. ARP entries stay on the device."""
+
+    class Meta:
+        managed = False
+        default_permissions = ("view",)
+        verbose_name = "ARP连接"
+
+
 class StatusChoices(models.TextChoices):
     ACTIVE = "active", "启用"
     INACTIVE = "inactive", "停用"

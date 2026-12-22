@@ -39,6 +39,12 @@
 - 如需关闭自动启动：设置 `AUTO_START_CELERY_ON_RUNSERVER=False`。
 - 该自动启动机制依赖 Redis（`REDIS_URL` 或 `REDIS_HOST` 已配置）。
 
+## ARP 表缓存
+在 `.env` 中配置 `ARP_HOST`、`ARP_PORT`、`ARP_USERNAME`、`ARP_PASSWORD` 和 Redis。使用只读设备账号，Telnet 仅适用于可信内网。
+生产环境由 Celery Beat 和 Worker 每 10 分钟采集一次。未启用 Celery 时，可在虚拟环境中单独运行 `python manage.py arp_scheduler`，启动后立即尝试采集。两种方式任选一种。
+页面读取 Redis 中最近一次成功的记录。手动刷新成功后，下一次自动采集从成功时起重新计时 3 小时。手动刷新失败时保留原记录和采集计划。重新打开页面不会重置倒计时。
+实体机虚拟机列表由专用后台进程每 3 小时采集一次。SSH 查询使用连接和命令超时，采集完成或异常时立即关闭会话，成功结果写入 Redis 后才开始下一次倒计时。
+
 ## 安全基线
 - 生产环境必须设置：`DJANGO_ENV=production`。
 - 生产必须显式提供：`DJANGO_ALLOWED_HOSTS`、`DJANGO_CSRF_TRUSTED_ORIGINS`。

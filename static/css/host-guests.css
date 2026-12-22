@@ -1,0 +1,76 @@
+.asset-table .xen-host { cursor:pointer }
+.xen-toggle, .xen-refresh {
+    display:inline-flex; align-items:center; gap:5px; padding:0; border:0;
+    background:none; color:var(--brand); font:inherit; cursor:pointer;
+}
+.xen-toggle svg { width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:1.6 }
+.xen-toggle[aria-expanded=true] svg { transform:rotate(90deg) }
+.asset-table tbody .xen-detail[hidden], .xen-grid[hidden] { display:none }
+.asset-table tbody .xen-detail > td {
+    grid-column:1/-1; padding:12px 18px 16px; background:var(--row-hover);
+    border-left:3px solid var(--brand); min-width:0;
+}
+.xen-head { display:flex; gap:12px; align-items:center; font-size:13px }
+.xen-head strong { font-weight:500 }
+.xen-head [role=status] { color:var(--muted); font-size:12px }
+.xen-countdown { color:var(--brand); font:12px ui-monospace,Consolas,monospace }
+.resource-refresh-status[data-state="success"] { color:#16834a }
+.resource-refresh-status[data-state="failed"] { color:#c53b3b; white-space:normal }
+.resource-refresh-status[data-state="running"], .resource-refresh-status[data-state="queued"] { color:#b26a00 }
+.resource-refresh-status .xen-resource-refresh { margin-left:8px; color:inherit; text-decoration:underline; }
+.refresh-all-status { color:var(--muted); font-size:12px; white-space:nowrap; }
+.vm-resource-sync-normal { color:#16834a !important }
+.asset-purpose .vm-info-warning { color:var(--danger, #c53030); font-size:var(--caption, 12px); font-weight:500 }
+.vm-resource-sync-missing { color:#d93636 !important }
+.vm-ip-stack { display:flex; align-items:center; justify-content:flex-start; gap:16px; }
+.vm-ip-stack > span:first-child { min-width:0; flex:none; white-space:nowrap; }
+.vm-ip-stack > span:first-child small { white-space:nowrap; }
+.vm-ip-stack .vm-resource-sync { flex:none; white-space:nowrap; font-size:12px; font-weight:500; }
+.xen-refresh { margin-left:auto; flex:none }
+.xen-refresh:disabled { opacity:.5; cursor:wait }
+.xen-scroll { overflow:auto; max-height:360px }
+.xen-grid {
+    min-width:880px; margin-top:10px; border:1px solid var(--line);
+    background:var(--paper); border-radius:7px; font-size:13px;
+}
+.xen-grid [role=row] {
+    display:grid; grid-template-columns:clamp(170px, 20%, 222px) minmax(110px, .85fr) minmax(138px, 1fr) .5fr .6fr .65fr .55fr 162px;
+    gap:10px; padding:9px 14px; align-items:center; font-variant-numeric:tabular-nums;
+}
+.xen-grid [role=cell]:first-child { min-width:0; overflow-wrap:anywhere }
+.xen-grid > [role=row] { font-size:12px; color:var(--muted) }
+.xen-grid [role=rowgroup] [role=row] { border-top:1px solid var(--line) }
+.xen-grid [role=cell]:is(:nth-child(2),:nth-child(3)) { font:12px/1.65 Consolas,monospace; white-space:pre-line }
+.xen-grid .vm-power-on { color:#16834a; font-weight:500 }
+.xen-grid .vm-power-off { color:#d93636; font-weight:500 }
+.xen-grid [role=row] > :last-child { text-align:center }
+.xen-grid .vm-power-action { font:inherit; padding:3px 10px; border:1px solid currentColor; background:transparent; border-radius:5px; cursor:pointer }
+.xen-grid .vm-power-action:enabled:hover { background:color-mix(in srgb,currentColor 9%,transparent) }
+.xen-grid .vm-power-action:disabled { color:var(--muted); opacity:.7; cursor:not-allowed }
+.xen-grid .vm-reboot { color:var(--brand) }
+.xen-grid .vm-power-action + .vm-power-action { margin-left:6px }
+.xen-grid [role=cell] small[role=status] { display:block; margin-top:4px; line-height:1.45; white-space:normal }
+#vm-power-dialog {
+    --power-color:#15804f;
+    position:fixed; inset:0; margin:auto; box-sizing:border-box;
+    width:min(432px, calc(100vw - 32px)); max-height:calc(100dvh - 32px);
+    padding:22px; border:1px solid var(--line); border-radius:15px;
+    color:var(--ink); background:var(--surface-strong, #fff);
+    box-shadow:0 18px 64px #091a3938; font-size:14px;
+}
+#vm-power-dialog::backdrop { background:rgb(12 25 49 / 42%); backdrop-filter:blur(3px) }
+#vm-power-dialog:is([data-action=shutdown],[data-action=force_reboot]) { --power-color:#cb343c }
+#vm-power-dialog .power-heading, #vm-power-dialog .power-actions { display:flex; align-items:center; gap:10px }
+#vm-power-dialog svg { width:36px; height:36px; box-sizing:border-box; padding:8px; border-radius:50%; stroke:var(--power-color); fill:none; stroke-width:2; stroke-linecap:round; background:color-mix(in srgb,var(--power-color) 10%,transparent) }
+#vm-power-dialog h2 { margin:0; font-size:17px; font-weight:600; color:inherit }
+#vm-power-dialog button { cursor:pointer; font:inherit; color:inherit; background:transparent; border:1px solid var(--line-strong); border-radius:7px; padding:7px 16px }
+#vm-power-dialog .power-heading button { margin-left:auto; color:var(--muted); padding:0; width:30px; height:30px; border:0; font-size:22px }
+#vm-power-dialog dl { display:grid; grid-template-columns:6em 1fr; gap:9px; padding:14px; border-radius:9px; margin:18px 0 12px; background:var(--paper); line-height:1.5 }
+#vm-power-dialog dt { color:var(--muted); font-weight:400 }
+#vm-power-dialog dd { margin:0; overflow-wrap:anywhere; font-weight:500 }
+#vm-power-dialog p { margin:0 0 21px; font-size:13px; line-height:1.65; color:var(--muted) }
+#vm-power-dialog:is([data-action=shutdown],[data-action=force_reboot]) p { color:var(--danger, #cb343c) }
+#vm-power-dialog .power-actions { justify-content:flex-end }
+#vm-power-dialog [data-confirm] { color:white; border-color:var(--power-color); background:var(--power-color) }
+#vm-power-dialog [data-dismiss]:hover { background:var(--row-hover) }
+#vm-power-dialog [data-confirm]:hover { filter:brightness(.92) }

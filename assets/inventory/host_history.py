@@ -21,22 +21,28 @@ def available(user):
             not os.getenv("ITSM_INVENTORY_KNOWN_HOSTS", "").strip() and history_dir().is_dir())
 
 
+def read_public_key(path):
+    if path.is_symlink() or path.stat().st_size > 16384:
+        raise ValueError("Invalid host key file")
+    lines = path.read_text("ascii").strip().splitlines()
+    if not lines or lines[0] != "---- BEGIN SSH2 PUBLIC KEY ----" or lines[-1] != "---- END SSH2 PUBLIC KEY ----":
+        raise ValueError("Invalid host key format")
+    raw = base64.b64decode("".join(lines[1:-1]), validate=True)
+    key = paramiko.PKey.from_type_string(paramiko.Message(raw).get_text(), raw)
+    if key.asbytes() != raw:
+        raise ValueError("Invalid host key")
+    return key
+
+
 def unique_keys(*, details=False):
     algorithms = {}
     duplicates = set()
     keys = {}
     for path in history_dir().glob("key_*.pub"):
         try:
-            if path.is_symlink() or path.stat().st_size > 16384:
-                continue
-            lines = path.read_text("ascii").strip().splitlines()
-            if lines[0] != "---- BEGIN SSH2 PUBLIC KEY ----" or lines[-1] != "---- END SSH2 PUBLIC KEY ----":
-                continue
-            raw = base64.b64decode("".join(lines[1:-1]), validate=True)
-            key = paramiko.PKey.from_type_string(paramiko.Message(raw).get_text(), raw)
-            if key.asbytes() == raw:
-                keys[path.stem] = key.fingerprint
-                algorithms[path.stem] = key.get_name()
+            key = read_public_key(path)
+            keys[path.stem] = key.fingerprint
+            algorithms[path.stem] = key.get_name()
         except Exception:
             # A malformed or unsupported public key must never authorize a host.
             continue

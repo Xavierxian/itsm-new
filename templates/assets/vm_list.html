@@ -1,10 +1,13 @@
 {% extends 'base.html' %}
+{% load static %}
 
 {% block title %}{{ page_title }} | ITSM 平台{% endblock %}
 {% block page_title %}{{ page_title }}{% endblock %}
 {% block page_description %}{{ page_description }}{% endblock %}
 
 {% block content %}
+<link rel="stylesheet" href="{% static 'css/host-guests.css' %}?v=vm-info-warning">
+<script defer src="{% static 'js/asset-row-actions.js' %}"></script>
 {% if summary_cards %}
 <section class="summary-strip-v4 summary-strip-v4-portmaplike" aria-label="页面统计">
     {% for card in summary_cards %}
@@ -78,7 +81,7 @@
                     <input type="hidden" name="{{ key }}" value="{{ value }}">
                 {% endfor %}
                 <label class="sr-only" for="vm-list-search">搜索</label>
-                <input id="vm-list-search" type="search" name="q" placeholder="按IP、系统、申请人、用途搜索" value="{{ query }}" data-auto-reset-input>
+                <input id="vm-list-search" type="search" name="q" placeholder="按IP、系统、申请人、用途、状态搜索" value="{{ query }}" data-auto-reset-input>
                 <button class="secondary-button" type="submit">筛选</button>
                 <button class="secondary-button" type="submit" name="export" value="xlsx"
                         title="导出全部筛选结果，映射仅限 GigabitEthernet0/2">导出 Excel</button>
@@ -89,7 +92,7 @@
         </div>
     </div>
 
-    {% include "assets/partials/asset_table.html" with vm=True %}
+    {% include "assets/partials/asset_table.html" with vm=True show_bulk_delete=False %}
 
     {% if is_paginated %}
         <nav class="list-pagination-v4" aria-label="分页导航">

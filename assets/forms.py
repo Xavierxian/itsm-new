@@ -179,7 +179,6 @@ class PhysicalHostForm(SecretFieldFormMixin, forms.ModelForm):
             "disk_used",
             "memory_remaining",
             "disk_remaining",
-            "remaining_capacity",
             "department",
             "purpose",
         ]
@@ -189,6 +188,12 @@ class PhysicalHostForm(SecretFieldFormMixin, forms.ModelForm):
 
     def clean_login_password(self):
         return self._clean_secret_value("login_password")
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for field_name in ("memory", "memory_used", "memory_remaining", "disk", "disk_used", "disk_remaining"):
+            self.fields[field_name].disabled = True
+            self.fields[field_name].help_text = "由物理机资源刷新自动获取"
 
     def save(self, commit=True):
         instance = super().save(commit=False)

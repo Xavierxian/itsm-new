@@ -8,6 +8,12 @@ NAVIGATION = [
         ],
     },
     {
+        "label": "网络管理",
+        "children": [
+            {"label": "ARP连接", "url": "core:arp", "permission": "core.view_arpconnection"},
+        ],
+    },
+    {
         "label": "资产管理",
         "children": [
             {"label": "虚拟机", "url": "assets:vm-list", "permission": "assets.view_virtualmachine"},

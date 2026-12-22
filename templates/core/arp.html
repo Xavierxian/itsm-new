@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}ARP连接 | 网络管理{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="{% static 'css/arp.css' %}">
+<section class="panel-v2" id="arp-panel" data-remaining-ms="{{ remaining_ms|default_if_none:'' }}">
+    <div class="panel-head-v2">
+        <div>
+            <div class="arp-heading">
+                <h3>ARP 表</h3>
+                <span class="arp-clock">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+                    <span id="arp-caption">下次采集</span>
+                    <span id="arp-timer" role="timer">--:--</span>
+                </span>
+            </div>
+            <div class="arp-meta">
+                <span>Telnet · {{ host }}:{{ port }}</span>
+                {% if updated %}<span>上次更新 {{ updated|date:"Y-m-d H:i:s" }}</span>{% endif %}
+            </div>
+        </div>
+        <form method="post" id="arp-query">
+            {% csrf_token %}
+            <button class="primary-button" type="submit">手动刷新</button>
+        </form>
+    </div>
+    <p id="arp-update-error" role="alert" hidden>页面更新失败，请检查连接或重新登录。</p>
+    {% if error %}
+        <p role="alert">{{ error }}{% if updated %} 当前显示上次成功查询的记录。{% endif %}</p>
+    {% elif stale %}
+        <p role="alert">自动更新已延迟，当前显示上次成功查询的记录。</p>
+    {% endif %}
+    {% if updated %}
+        <div class="list-panel-head-v4">
+            <h3>设备记录 <span aria-live="polite" id="arp-count">{{ rows|length }} 条</span></h3>
+            <div class="list-search-v4">
+                <input type="search" id="arp-search" aria-label="筛选 ARP 表" placeholder="搜索 IP、MAC、VLAN 或接口">
+            </div>
+        </div>
+        <div class="table-shell">
+            <table class="data-table data-table-v2" id="arp-table">
+                <thead><tr><th>IP 地址</th><th>MAC 地址</th><th>VLAN ID</th><th>接口</th><th>老化时间</th><th>类型</th></tr></thead>
+                <tbody>
+                {% for row in rows %}
+                    <tr>{% for value in row %}<td>{{ value }}</td>{% endfor %}</tr>
+                {% endfor %}
+                </tbody>
+            </table>
+            <p id="arp-empty" {% if rows %}hidden{% endif %}>{% if rows %}没有匹配的记录。{% else %}设备的 ARP 表为空。{% endif %}</p>
+        </div>
+    {% else %}
+        <p class="panel-note-v2">暂无缓存记录，请等待自动采集或点击“手动刷新”。</p>
+    {% endif %}
+</section>
+<script src="{% static 'js/arp.js' %}?v=2" defer></script>
+{% endblock %}

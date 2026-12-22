@@ -364,6 +364,13 @@ CELERY_RESULT_BACKEND = REDIS_URL or "cache+memory://"
 CELERY_TIMEZONE = TIME_ZONE
 CELERY_TASK_ALWAYS_EAGER = not bool(REDIS_URL)
 CELERY_BEAT_SCHEDULE = {}
+if REDIS_URL and os.getenv("ARP_HOST"):
+    CELERY_BEAT_SCHEDULE["network-refresh-arp"] = {
+        "task": "core.tasks.refresh_arp_table",
+        # Check the shared deadline. Only a due task contacts the device.
+        "schedule": 10,
+        "options": {"expires": 10},
+    }
 if MONITORING_DAILY_ALERT_EMAIL_ENABLED:
     CELERY_BEAT_SCHEDULE["monitoring-send-daily-partition-alert-email"] = {
         "task": "monitoring.send_daily_partition_alert_email",
