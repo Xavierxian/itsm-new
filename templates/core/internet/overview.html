@@ -1,0 +1,69 @@
+{% load ac_display %}
+<section class="summary-strip-v4 summary-strip-v4-portmaplike" aria-label="设备摘要">
+    <article class="summary-tile-v4{% if online_available %} is-clickable{% endif %}">
+        <div class="summary-icon-v4" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="9" cy="7" r="3.5"/><path d="M2 20v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v1M16 4a3.5 3.5 0 0 1 0 6.5M18 14q4 1 4 6"/></svg></div>
+        <div class="summary-copy-v4"><span>在线用户数</span><strong>{{ online|display }}</strong></div>
+        {% if online_available %}<a class="summary-card-link-v4" href="?tab=online" aria-label="查看在线用户"></a>{% endif %}
+    </article>
+    <article class="summary-tile-v4 is-info">
+        <div class="summary-icon-v4" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="8" y="3" width="8" height="6" rx="1.5"/><rect x="2" y="15" width="7" height="6" rx="1.5"/><rect x="15" y="15" width="7" height="6" rx="1.5"/><path d="M12 9v3M5.5 15v-3h13v3"/></svg></div>
+        <div class="summary-copy-v4"><span>当前会话</span><strong>{{ sessions|display }}</strong></div>
+    </article>
+    {% for key in "ud" %}
+        <article class="summary-tile-v4 {% if key == 'u' %}is-warning{% else %}is-success{% endif %}">
+            <div class="summary-icon-v4" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="{% if key == 'u' %}M6 10l6-6 6 6M12 4v13{% else %}M6 11l6 6 6-6M12 4v13{% endif %}M4 21h16"/></svg>
+            </div>
+            <div class="summary-copy-v4">
+                <span>{% if key == "u" %}上行{% else %}下行{% endif %}速率</span>
+                <strong>{% if speed %}{% if key == "u" %}{{ speed.send|traffic:prefix }}{% else %}{{ speed.recv|traffic:prefix }}{% endif %}{% if speed_unit == "bits" %}b/s{% else %}B/s{% endif %}{% else %}—{% endif %}</strong>
+            </div>
+        </article>
+    {% endfor %}
+</section>
+<div class="ac-overview">
+    <section class="ac-panel">
+        <div class="ac-heading">
+            <h2>资源使用率</h2>
+            <form class="ac-interface" method="get">
+                <input type="hidden" name="tab" value="overview">
+                <label><span class="sr-only">吞吐量网口</span>{{ form.interface }}</label>
+                <label><span class="sr-only">吞吐量单位</span>{{ form.unit }}</label>
+                <button type="submit">查询速率</button>
+            </form>
+        </div>
+        <div class="ac-gauges">
+            {% for label, percent, level in usage %}
+                <div class="ac-gauge {{ level }}">
+                    <span>{{ label }}</span>
+                    {% if percent != None %}
+                        <progress aria-label="{{ label }}使用率" max="100" value="{{ percent|floatformat:'-2u' }}"></progress>
+                        <strong>{{ percent|floatformat:"-2" }}%</strong>
+                    {% else %}<span class="ac-no-value"></span><strong>—</strong>{% endif %}
+                </div>
+            {% endfor %}
+        </div>
+    </section>
+    <section class="ac-panel">
+        <div class="ac-heading"><h2>深信服 AC</h2><span class="ac-meta">{{ device|default:"未配置" }}</span></div>
+        <dl class="ac-device">
+            <div><dt>设备版本</dt><dd>{{ version|display }}</dd></div>
+            <div><dt>系统时间</dt><dd>{{ system_time|display }}</dd></div>
+            <div><dt>全局流速单位 / 进制</dt><dd>{{ units.flow_unit|display }} / {{ units.flux_prefix|display }}</dd></div>
+            <div><dt>行为日志</dt><dd>拦截 <b>{{ logs.block|display }}</b><i></i>记录 <b>{{ logs.record|display }}</b></dd></div>
+        </dl>
+    </section>
+</div>
+<section class="ac-panel">
+    <div class="ac-heading"><h2>内置库版本 {% if libraries != None %}<span>{{ libraries|length }} 个</span>{% endif %}</h2></div>
+    {% if libraries %}
+        <div class="ac-scroll"><table>
+            <thead><tr><th>库名称</th><th>类型</th><th>当前版本</th><th>最新版本</th><th>自动升级</th><th>服务到期日</th><th>状态</th></tr></thead>
+            <tbody>{% for row in libraries %}
+                <tr><td>{{ row.name|display }}</td><td>{{ row.type|display }}</td><td>{{ row.current|display }}</td><td>{{ row.new|display }}</td>
+                    <td>{{ row.enable|yesno:"已开启,已关闭,—" }}</td><td>{{ row.expire|display }}</td>
+                    <td>{% if row.is_expired == 1 or row.is_expired == "1" %}<span class="ac-tag off">已过期</span>{% elif row.is_expired == 0 or row.is_expired == "0" %}<span class="ac-tag">有效</span>{% else %}—{% endif %}</td></tr>
+            {% endfor %}</tbody>
+        </table></div>
+    {% else %}<p class="ac-empty">{% if error or errors.insidelib %}暂未获取内置库信息{% else %}暂无内置库记录{% endif %}</p>{% endif %}
+</section>

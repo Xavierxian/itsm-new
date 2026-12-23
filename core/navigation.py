@@ -11,6 +11,7 @@ NAVIGATION = [
         "label": "网络管理",
         "children": [
             {"label": "ARP连接", "url": "core:arp", "permission": "core.view_arpconnection"},
+            {"label": "上网管理", "url": "core:internet", "permission": "core.view_internetaccess"},
         ],
     },
     {

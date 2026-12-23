@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% load static ac_display %}
+{% block title %}上网管理 | 网络管理{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="{% static 'css/internet.css' %}?v=3">
+<div class="ac-page"{% if online_interval_minutes %} data-ac-refresh-minutes="{{ online_interval_minutes }}"{% endif %}>
+    <div class="ac-top">
+        <nav aria-label="上网管理栏目">
+            {% for key, label in tabs %}
+                <a href="?tab={{ key }}" {% if tab == key %}aria-current="page"{% endif %}>{{ label }}</a>
+            {% endfor %}
+        </nav>
+        <div class="ac-tools">
+            {% if sync_pending %}<span role="status" data-ac-pending>正在同步…</span>{% endif %}
+            {% if updated %}<span title="本页最早的数据读取时间">更新于 {{ updated|date:"H:i:s" }}</span>{% endif %}
+            <a class="ac-refresh" href="{{ refresh_url }}">
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 4v6h-6M21 10a9 9 0 1 0-1 7"/></svg>刷新
+            </a>
+        </div>
+    </div>
+    {% if error %}<div role="alert" class="ac-notice">{{ error }}</div>{% endif %}
+    {% if sync_warning %}<div role="alert" class="ac-notice">{{ sync_warning }}</div>{% endif %}
+    {% for message, labels in warnings %}
+        <div role="alert" class="ac-notice"><strong>{{ labels }}</strong> · {{ message }}</div>
+    {% endfor %}
+    {% if form.errors %}
+        <div class="ac-notice" role="alert">{% for field in form %}{% for msg in field.errors %}{{ field.label }} · {{ msg }} {% endfor %}{% endfor %}{{ form.non_field_errors|join:" " }}</div>
+    {% endif %}
+    {% if tab == "overview" %}
+        {% include "core/internet/overview.html" %}
+    {% else %}
+        <section class="ac-panel">
+            <div class="ac-heading">
+                <h2>{{ title }} {% if page != None and not lookup and group_policies == None %}<span>{{ page.paginator.count }} 条</span>{% endif %}</h2>
+                {% if online_interval_minutes %}<span class="ac-meta">深信服 AC 控制台 · 每 {{ online_interval_minutes }} 分钟同步</span>
+                {% elif device %}<span class="ac-meta">深信服 AC · {{ device }}</span>{% endif %}
+            </div>
+            <form class="ac-filters" method="get" role="search">
+                <input type="hidden" name="tab" value="{{ tab }}">
+                <input type="hidden" name="size" value="{{ size }}">
+                {% if tab == "directory" %}
+                    <label>{{ form.kind.label }}{{ form.kind }}</label>
+                    <label class="ac-query">{{ form.q.label }}{{ form.q }}</label>
+                    <details class="ac-advanced" {% if advanced %}open{% endif %}>
+                        <summary>更多条件</summary>
+                        <div>{% for field in form %}{% if forloop.counter > 2 %}<label>{{ field.label }}{{ field }}</label>{% endif %}{% endfor %}</div>
+                    </details>
+                {% else %}
+                    {% for field in form.hidden_fields %}{{ field }}{% endfor %}
+                    {% for field in form.visible_fields %}
+                        <label {% if field.name == "q" %}class="ac-query"{% endif %}>{{ field.label }}{% if field.help_text %}（{{ field.help_text }}）{% endif %}{{ field }}</label>
+                    {% endfor %}
+                {% endif %}
+                <button class="primary-button" type="submit">查询</button>
+                <a class="ac-clear" href="?tab={{ tab }}">重置</a>
+            </form>
+            {% if not error and not form.errors %}
+                {% if limited %}<p class="ac-note">共匹配 {{ total }} 位在线用户，设备本次返回 {{ page.paginator.count }} 位（单次上限 100）。可按状态、终端或地址缩小范围。</p>{% endif %}
+                {% if tab == "directory" %}
+                    {% include "core/internet/directory.html" %}
+                {% elif not page %}
+                    <p class="ac-empty">暂无符合条件的记录</p>
+                {% elif tab == "online" and console_online %}
+                    <div class="ac-scroll">
+                        <table class="ac-online-table">
+                            <thead><tr><th>序号</th><th>登录名（显示名）</th><th>所属组</th><th>IP 地址</th>
+                                <th>终端类型</th><th>认证方式</th><th>登录时间 / 冻结时间</th><th>在线时长</th></tr></thead>
+                            <tbody>{% for row in page %}
+                                <tr>
+                                    <td>{{ page.start_index|add:forloop.counter0 }}</td>
+                                    <td><a href="?tab=directory&amp;kind={% if row.name == row.ip %}ip{% else %}user{% endif %}&amp;q={{ row.name|urlencode:'' }}">{{ row.name }}{% if row.show_name %}（{{ row.show_name }}）{% endif %}</a></td>
+                                    <td><span class="ac-truncate" title="{{ row.father_path }}">{{ row.father_path|display }}</span></td>
+                                    <td class="ac-mono">{{ row.ip }}</td>
+                                    <td>{{ row.terminal|display }}</td><td>{{ row.authway|display }}</td>
+                                    <td class="ac-online-time{% if row.frozen %} ac-frozen{% endif %}">{{ row.time_text }}</td>
+                                    <td>{{ row.duration_text|display }}</td>
+                                </tr>
+                            {% endfor %}</tbody>
+                        </table>
+                    </div>
+                {% elif tab == "online" %}
+                    <div class="ac-scroll">
+                        <table><thead><tr><th>用户名 / 显示名</th><th>所属组</th><th>IP / MAC 地址</th><th>终端</th><th>认证方式</th><th>登录时间</th><th>在线时长</th></tr></thead>
+                            <tbody>{% for row in page %}
+                                <tr><td>{% include "core/internet/links.html" with name=row.name %}<small>{{ row.show_name|display }}</small></td>
+                                    <td>{% include "core/internet/links.html" with group=row.father_path %}</td>
+                                    <td class="ac-mono">{{ row.ip|display }}<small>{{ row.mac|display }}</small></td>
+                                    <td>{{ row.terminal|terminal_name }}</td><td>{{ row.authway|auth_name }}</td>
+                                    <td>{{ row.login_time|login_stamp }}</td><td>{{ row.online_time|duration }}</td>
+                                </tr>
+                            {% endfor %}</tbody>
+                        </table>
+                    </div>
+                {% elif tab == "network" or tab == "flow" %}
+                    {% include "core/internet/policies.html" %}
+                {% else %}
+                    {% include "core/internet/ranks.html" %}
+                {% endif %}
+                {% if page and not account %}
+                    <div class="ac-footer">
+                        <form method="get">
+                            {% for key, value in page_fields %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+                            <label>每页 <select name="size" data-auto-submit-select>{% for n in sizes %}<option value="{{ n }}" {% if size == n %}selected{% endif %}>{{ n }} 条</option>{% endfor %}</select></label>
+                            <span>第 {{ page.number }} / {{ page.paginator.num_pages }} 页</span>
+                        </form>
+                        <div>
+                            {% if page.has_previous %}<a href="?{{ pager_query }}&amp;page=1">首页</a><a href="?{{ pager_query }}&amp;page={{ page.previous_page_number }}">上一页</a>{% endif %}
+                            {% if page.has_next %}<a href="?{{ pager_query }}&amp;page={{ page.next_page_number }}">下一页</a><a href="?{{ pager_query }}&amp;page={{ page.paginator.num_pages }}">末页</a>{% endif %}
+                        </div>
+                    </div>
+                {% endif %}
+            {% endif %}
+        </section>
+    {% endif %}
+</div>
+<script defer src="{% static 'js/internet.js' %}?v=3"></script>
+{% endblock %}

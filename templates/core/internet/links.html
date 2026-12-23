@@ -1,0 +1,5 @@
+{% if name %}
+    <a href="?tab=directory&amp;kind={% if not from_rank %}account{% elif name == ip %}ip{% else %}user{% endif %}&amp;q={{ name|urlencode:'' }}">{{ name }}</a>
+{% elif group %}
+    <a href="?tab=directory&amp;kind=group&amp;q={{ group|urlencode:'' }}">{{ group }}</a>
+{% else %}—{% endif %}

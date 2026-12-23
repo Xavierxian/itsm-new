@@ -1,0 +1,21 @@
+[Unit]
+Description=ITSM Sangfor AC read-only online user collector
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+WorkingDirectory=/opt/itsm/ITSM-NEW
+EnvironmentFile=/opt/itsm/ITSM-NEW/.env
+Environment=DJANGO_ENV=production
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/itsm/ITSM-NEW/.venv/bin/python /opt/itsm/ITSM-NEW/manage.py ac_online_scheduler
+Restart=on-failure
+RestartPreventExitStatus=4
+RestartSec=60
+TimeoutStopSec=20
+
+[Install]
+WantedBy=multi-user.target

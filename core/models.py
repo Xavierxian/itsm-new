@@ -11,6 +11,15 @@ class ArpConnection(models.Model):
         verbose_name = "ARP连接"
 
 
+class InternetAccess(models.Model):
+    """Only the viewing permission is local. Data stays on the AC."""
+
+    class Meta:
+        managed = False
+        default_permissions = ("view",)
+        verbose_name = "上网管理"
+
+
 class StatusChoices(models.TextChoices):
     ACTIVE = "active", "启用"
     INACTIVE = "inactive", "停用"

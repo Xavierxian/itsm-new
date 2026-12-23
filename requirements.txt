@@ -22,3 +22,4 @@ gunicorn>=23,<24; platform_system != "Windows"
 paramiko==5.1.0
 pydantic>=2.10,<3
 openpyxl>=3.1,<4
+playwright>=1.50,<2

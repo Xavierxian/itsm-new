@@ -45,6 +45,24 @@
 生产环境由 Celery Beat 和 Worker 每 10 分钟采集一次。未启用 Celery 时，可在虚拟环境中单独运行 `python manage.py arp_scheduler`，启动后立即尝试采集。两种方式任选一种。
 页面读取 Redis 中最近一次成功的记录。手动刷新成功后，下一次自动采集从成功时起重新计时 3 小时。手动刷新失败时保留原记录和采集计划。重新打开页面不会重置倒计时。
 
+## 上网管理（深信服 AC）
+
+在深信服 AC 上启用开放接口，将 ITSM 服务器的出口 IP 加入白名单。将设备地址和共享密钥分别填入本机 `.env` 的 `SANGFOR_AC_URL` 和 `SANGFOR_AC_SECRET`。地址包含协议和端口，例如 `http://192.0.2.10:9999`。优先使用 HTTPS，内网 HTTP 受平台 `ALLOW_INSECURE_UPSTREAM_HTTP` 配置限制。
+
+部署时执行 `python manage.py migrate`，生产环境还需执行 `python manage.py collectstatic --noinput` 并重启 Web 服务。管理员可在角色或用户权限中授予“网络管理 → 上网管理”的查看权限。此功能无需额外启动调度器。
+
+访问 `/network/internet/` 查看设备概览、用户和应用流量排行、用户与组及上网策略。仅调用查询接口，不接入 BindInfo。概览与排行按查询条件缓存 30 秒，手动刷新会复用 5 秒内的结果。
+
+AC 12.0.14 的开放接口提供在线人数，明细可通过下面的只读控制台采集器同步。此版本不请求流控策略。未配置控制台采集器且设备支持扩展接口时，在线用户使用设备 API，单次最多返回 100 条。
+
+### 在线用户明细（可选）
+
+1. 使用仅有“在线用户管理”查看权限的专用账号。将 `SANGFOR_AC_WEB_URL`、`SANGFOR_AC_WEB_USERNAME`、`SANGFOR_AC_WEB_PASSWORD` 写入本机 `.env`。后台地址使用 HTTPS，与开放接口主机名相同，例如 `https://192.0.2.10/index.php`。如使用内网证书，请通过可信渠道核对服务器证书的 SHA-256 指纹，填入 `SANGFOR_AC_WEB_CERT_SHA256`。证书变更后须重新核对。
+2. 采集器与 Web 使用同一个 Redis。安装项目依赖后，在采集器运行账号下执行 `python -m playwright install chromium`。Linux 首次安装需准备 Chromium 运行库，Windows 未安装 Playwright Chromium 时可用本机 Google Chrome。
+3. 运行 `python manage.py ac_online_scheduler --once` 验证一次，然后单独常驻运行 `python manage.py ac_online_scheduler`。Linux 可参考 `deploy/systemd/itsm-ac-online.service`，按实际安装路径和运行账号调整。该独立服务无需启动 Celery，修改配置后重启它和 Web 服务。
+
+网页采集器复用独立的只读会话，每次同步完成后等待 5 分钟。点击设备概览的在线用户数可打开列表，已打开的列表每 5 分钟读取一次最新缓存，保留已提交的筛选和分页。正在编辑筛选条件时暂停自动刷新。点击刷新可请求提前同步。仅抓取表格展示的用户字段，不执行冻结、注销等操作。只有分页范围、记录数和去重校验通过后才会替换 Redis 中的列表。上次成功的记录最多保留 10 分钟，过期后停止展示。登录未能打开在线用户菜单时会停止采集，以免反复尝试导致账号锁定。请检查只读权限、验证码要求及凭据后再重启。设备升级导致页面结构改变时需要重新验证。
+
 ## 物理机和虚拟机采集
 生产统一入口默认启动 `xen_scheduler`。已有独立采集服务的部署可以给统一入口加 `--skip-xen-scheduler`。开发环境在 Web 服务之外运行 `python manage.py xen_scheduler`，两者使用相同的数据库和 Redis。
 

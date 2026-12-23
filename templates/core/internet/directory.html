@@ -1,0 +1,55 @@
+{% load ac_display %}
+{% if lookup %}
+    <div class="ac-empty">输入用户名、IP 地址或 MAC 地址查找账号，或选择“组上网策略”并填写组路径。</div>
+{% elif group_policies != None %}
+    <h3>{{ form.q.value }} · 组上网策略</h3>
+    <div class="ac-chips">{% for name in group_policies %}<a href="?tab=network&amp;q={{ name|urlencode:'' }}">{{ name }}</a>{% empty %}暂无关联策略{% endfor %}</div>
+{% else %}
+    {% if account %}
+        <div class="ac-associations">
+            <div class="ac-chips"><b>上网策略</b>{% for name in net_names %}<a href="?tab=network&amp;q={{ name|urlencode:'' }}">{{ name }}</a>{% empty %}{% if net_names == None %}未能获取{% else %}暂无关联策略{% endif %}{% endfor %}</div>
+            {% if extended %}
+                <div class="ac-chips"><b>流控策略</b>{% for name in flow_names %}<a href="?tab=flow&amp;q={{ name|urlencode:'' }}">{{ name }}</a>{% empty %}{% if flow_names == None %}未能获取{% else %}暂无关联策略{% endif %}{% endfor %}</div>
+            {% endif %}
+        </div>
+    {% endif %}
+    {% if page %}
+        <div class="ac-scroll"><table>
+            <thead><tr><th>用户名 / 显示名</th><th>所属组</th><th>创建方式</th><th>账号到期时间</th><th>账号状态</th><th>用户资料</th></tr></thead>
+            {% for row in page %}
+                <tbody><tr>
+                    <td>{% if account %}<b>{{ row.name|display }}</b>{% else %}{% include "core/internet/links.html" with name=row.name %}{% endif %}<small>{{ row.show_name|display }}</small></td>
+                    <td>{% include "core/internet/links.html" with group=row.father_path %}</td><td>{{ row.create|display }}</td>
+                    <td>{% if row.expire_time.enable == False %}永不过期{% elif row.expire_time.date %}{{ row.expire_time.date }}{% else %}{{ row.expire_time|display }}{% endif %}</td>
+                    <td>{% include "core/internet/flag.html" with enabled=row.enable %}</td>
+                    <td><button class="ac-expand" type="button" aria-expanded="{{ account|yesno:'true,false' }}" aria-controls="ac-detail-{{ forloop.counter }}">详情<svg aria-hidden="true" viewBox="0 0 16 16"><path d="m4 6 4 4 4-4"/></svg></button></td>
+                </tr>
+                <tr id="ac-detail-{{ forloop.counter }}" class="ac-detail" {% if not account %}hidden{% endif %}><td colspan="6">
+                    <dl class="ac-specs">
+                        <div><dt>用户描述</dt><dd>{{ row.desc|display }}</dd></div>
+                        <div><dt>认证或同步添加</dt><dd>{{ row.create_flag|display }}</dd></div>
+                        <div><dt>自定义属性</dt><dd>{{ row.custom_cfg|custom_attrs }}</dd></div>
+                        <div><dt>本地密码认证</dt><dd>{{ row.self_pass.enable|display }}</dd></div>
+                        <div><dt>首次认证修改密码</dt><dd>{{ row.self_pass.modify_once|display }}</dd></div>
+                        <div><dt>认证后弹出注销窗口</dt><dd>{{ row.logout|display }}</dd></div>
+                        <div><dt>允许多人使用</dt><dd>{{ row.common_user.enable|display }}</dd></div>
+                        <div><dt>允许修改本地密码</dt><dd>{{ row.common_user.allow_change|display }}</dd></div>
+                        <div><dt>限制登录地址</dt><dd>{{ row.limit_ipmac.enable|display }}{% if row.limit_ipmac.ipmac %} · {{ row.limit_ipmac.ipmac|display }}{% endif %}</dd></div>
+                        <div><dt>账号关联地址</dt><dd>{{ row.bind_cfg|display }}</dd></div>
+                    </dl>
+                    {% if row.policy %}
+                        <h3>关联策略</h3>
+                        <table>
+                            <thead><tr><th>策略名称</th><th>策略类型</th><th>创建者</th><th>生效期限</th><th>状态</th></tr></thead>
+                            <tbody>{% for rule in row.policy %}
+                                <tr><td>{{ rule.name|display }}</td><td>{{ rule.type|display }}</td><td>{{ rule.founder|display }}</td>
+                                    <td>{{ rule.expire|display }}</td><td>{% include "core/internet/flag.html" with enabled=rule.status %}</td></tr>
+                            {% endfor %}</tbody>
+                        </table>
+                    {% endif %}
+                    {% if not account %}<a class="ac-related" href="?tab=directory&amp;kind=account&amp;q={{ row.name|urlencode:'' }}">查看用户上网{% if extended %}及流控{% endif %}策略 →</a>{% endif %}
+                </td></tr></tbody>
+            {% endfor %}
+        </table></div>
+    {% elif not errors.account %}<p class="ac-empty">未找到符合条件的用户</p>{% endif %}
+{% endif %}

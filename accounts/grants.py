@@ -14,6 +14,7 @@ MODULES = (
     ("映射管理", "端口映射", "mappings.portmapping", CRUD),
     ("映射管理", "域名映射 / 域名扫描", "mappings.domainmapping", READ),
     ("网络管理", "ARP连接", "core.arpconnection", READ),
+    ("网络管理", "上网管理", "core.internetaccess", READ),
     ("资产管理", "虚拟机", "assets.virtualmachine", CRUD),
     ("资产管理", "服务扫描（编辑可采集）", "assets.serviceinventoryjob", ("view", "change")),
     ("资产管理", "物理机", "assets.physicalhost", CRUD),

@@ -1,0 +1,61 @@
+{% load ac_display %}
+{% if rank_capped %}<p class="ac-note">当前排名基于设备返回的总流量前 {{ rank_limit }} 条记录。</p>{% endif %}
+<div class="ac-scroll">
+    <table>
+        <thead><tr>
+            <th>排名</th>
+            {% if tab == "user-rank" %}<th>用户 / 所属组</th><th>IP 地址</th>{% else %}<th>应用</th><th>线路</th>{% endif %}
+            {% for direction, label, url in rank_columns %}
+                <th{% if direction == form.sort.value %} aria-sort="descending"{% endif %}>
+                    <a class="ac-rank-sort" href="{{ url }}" title="按{{ label }}从大到小排列">{{ label }}<svg aria-hidden="true" viewBox="0 0 16 16"><path d="M8 2v12m-5-5 5 5 5-5"/></svg></a>
+                </th>
+            {% endfor %}
+            <th>总流量</th><th>会话数</th>
+            {% if tab == "user-rank" %}<th>状态</th>{% else %}<th>流量占比</th>{% endif %}
+            <th>明细</th>
+        </tr></thead>
+        {% for row in page %}
+            <tbody><tr>
+                <td><span class="ac-place">{{ page.start_index|add:forloop.counter0 }}</span></td>
+                {% if tab == "user-rank" %}
+                    <td>{% include "core/internet/links.html" with name=row.name ip=row.ip from_rank=True only %}<small>{% include "core/internet/links.html" with group=row.group only %}</small></td>
+                    <td class="ac-mono">{{ row.ip|display }}</td>
+                {% else %}
+                    <td>{{ row.app|display }}</td><td>{{ row.line_name|display }}<small>线路号 {{ row.line|display }}</small></td>
+                {% endif %}
+                <td title="{{ row.up }} B">{{ row.up|byte_size }}</td><td title="{{ row.down }} B">{{ row.down|byte_size }}</td>
+                <td title="{{ row.total }} B"><b>{{ row.total|byte_size }}</b></td><td>{{ row.session|display }}</td>
+                {% if tab == "user-rank" %}
+                    <td>{% if row.status == True %}<span class="ac-tag">活跃</span>{% elif row.status == False %}<span class="ac-tag off">已冻结</span>{% else %}—{% endif %}</td>
+                    <td>{% include "core/internet/expand.html" with caption="应用" %}</td>
+                {% else %}
+                    <td>{{ row.rate|display }}%</td>
+                    <td>{% include "core/internet/expand.html" with caption="用户" %}</td>
+                {% endif %}
+            </tr>
+            <tr id="ac-detail-{{ forloop.counter }}" hidden class="ac-detail"><td colspan="9">
+                {% if tab == "user-rank" %}
+                    <h3>应用明细 · {{ row.name }} <span>用户序号 {{ row.id|display }}</span></h3>
+                    <table>
+                        <thead><tr><th>序号</th><th>应用名称</th><th>线路号</th><th>上行流量</th><th>下行流量</th><th>总流量</th><th>流量占比</th></tr></thead>
+                        <tbody>{% for item in row.rank_details %}
+                            <tr><td>{{ forloop.counter }}</td><td>{{ item.app|display }}</td><td>{{ item.line|display }}</td>
+                                <td title="{{ item.up }} B">{{ item.up|byte_size }}</td><td title="{{ item.down }} B">{{ item.down|byte_size }}</td>
+                                <td title="{{ item.total }} B">{{ item.total|byte_size }}</td><td>{{ item.percent|display }}%</td></tr>
+                        {% empty %}<tr><td colspan="7">暂无应用明细</td></tr>{% endfor %}</tbody>
+                    </table>
+                {% else %}
+                    <h3>用户明细 · {{ row.app }} <span>{{ row.user_data.count|default_if_none:"—" }} 位</span></h3>
+                    <table>
+                        <thead><tr><th>用户名</th><th>所属组</th><th>IP 地址</th><th>上行流量</th><th>下行流量</th><th>总流量</th></tr></thead>
+                        <tbody>{% for item in row.rank_details %}
+                            <tr><td>{% include "core/internet/links.html" with name=item.user ip=item.ip from_rank=True only %}</td><td>{% include "core/internet/links.html" with group=item.grp only %}</td><td>{{ item.ip|display }}</td>
+                                <td title="{{ item.up }} B">{{ item.up|byte_size }}</td><td title="{{ item.down }} B">{{ item.down|byte_size }}</td>
+                                <td title="{{ item.total }} B">{{ item.total|byte_size }}</td></tr>
+                        {% empty %}<tr><td colspan="6">暂无用户明细</td></tr>{% endfor %}</tbody>
+                    </table>
+                {% endif %}
+            </td></tr></tbody>
+        {% endfor %}
+    </table>
+</div>

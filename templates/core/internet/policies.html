@@ -1,0 +1,45 @@
+{% load ac_display %}
+<div class="ac-scroll">
+    <table>
+        {% if tab == "network" %}
+            <thead><tr><th>策略名称</th><th>类型</th><th>创建者</th><th>适用用户</th><th>到期时间</th><th>状态</th><th>适用范围</th></tr></thead>
+            {% for row in page %}
+                <tbody><tr>
+                    <td><b>{{ row.name|display }}</b></td><td>{{ row.type|display }}</td><td>{{ row.founder|display }}</td>
+                    <td><span class="ac-truncate">{{ row.target|display }}</span></td><td>{{ row.expire|display }}</td>
+                    <td>{% include "core/internet/flag.html" with enabled=row.status %}</td>
+                    <td>{% include "core/internet/expand.html" %}</td>
+                </tr>
+                <tr class="ac-detail" hidden id="ac-detail-{{ forloop.counter }}"><td colspan="7">
+                    <dl class="ac-specs">
+                        <div><dt>策略描述</dt><dd>{{ row.depict|display }}</dd></div>
+                        {% for name, value in row.scope %}<div><dt>{{ name }}</dt><dd>{{ value|display }}</dd></div>{% endfor %}
+                    </dl>
+                </td></tr></tbody>
+            {% endfor %}
+        {% else %}
+            <thead><tr><th>通道名称 / 上级通道</th><th>线路</th><th>保证带宽<small>上行 / 下行</small></th><th>最大带宽<small>上行 / 下行</small></th><th>单用户限制<small>上行 / 下行</small></th><th>状态</th><th>适用范围</th></tr></thead>
+            {% for row in page %}
+                <tbody><tr>
+                    <td><b>{{ row.name|display }}</b>{% if row.parents %}<small>{{ row.parents|join:" › " }}</small>{% endif %}</td>
+                    <td>{{ row.line|display }}</td><td>{{ row.assured_bandwidth|bandwidth }}</td>
+                    <td>{{ row.max_bandwidth|bandwidth }}</td><td>{{ row.single_user_limit|bandwidth }}</td>
+                    <td>{% include "core/internet/flag.html" with enabled=row.policy_enable %}</td>
+                    <td>{% include "core/internet/expand.html" %}</td>
+                </tr>
+                <tr class="ac-detail" hidden id="ac-detail-{{ forloop.counter }}"><td colspan="7">
+                    <dl class="ac-specs">
+                        <div><dt>适用应用</dt><dd>{{ row.target_applications|display }}</dd></div>
+                        <div><dt>适用对象</dt><dd>{{ row.target_users|display }}</dd></div>
+                        <div><dt>目标 IP 组</dt><dd>{{ row.target_group|display }}</dd></div>
+                        <div><dt>生效时间</dt><dd>{{ row.active_time|display }}</dd></div>
+                        <div><dt>优先级</dt><dd>{{ row.priority|display }}</dd></div>
+                        <div><dt>默认通道</dt><dd>{{ row.is_default_child|display }}</dd></div>
+                        <div><dt>低速通道</dt><dd>{{ row.is_low_speed|display }}</dd></div>
+                        <div><dt>子通道数</dt><dd>{{ row.children_count }}</dd></div>
+                    </dl>
+                </td></tr></tbody>
+            {% endfor %}
+        {% endif %}
+    </table>
+</div>
