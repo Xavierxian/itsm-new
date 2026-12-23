@@ -99,11 +99,35 @@
 .xen-grid .vm-power-on { color:#16834a; font-weight:500 }
 .xen-grid .vm-power-off { color:#d93636; font-weight:500 }
 .xen-grid [role=row] > :last-child { text-align:center }
-.xen-grid .vm-power-action { font:inherit; padding:3px 10px; border:1px solid currentColor; background:transparent; border-radius:5px; cursor:pointer }
-.xen-grid .vm-power-action:enabled:hover { background:color-mix(in srgb,currentColor 9%,transparent) }
-.xen-grid .vm-power-action:disabled { color:var(--muted); opacity:.7; cursor:not-allowed }
+.xen-grid .vm-power-action {
+    display:inline-flex; align-items:center; justify-content:center; gap:4px; vertical-align:middle;
+    padding:0 6px; min-height:28px; border:0; border-radius:5px; background:transparent;
+    font:inherit; font-size:12px; font-weight:500; line-height:1.5; white-space:nowrap; cursor:pointer;
+}
+.xen-grid .vm-power-action svg {
+    width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:2;
+    stroke-linecap:round; stroke-linejoin:round;
+}
+.xen-grid .vm-power-action.vm-power-off { color:#c13743 }
+.xen-grid .vm-power-action.vm-power-on { color:#087651 }
+[data-theme=dark] .xen-grid .vm-power-off { color:var(--danger) }
+[data-theme=dark] .xen-grid .vm-power-on { color:var(--success) }
 .xen-grid .vm-reboot { color:var(--brand) }
-.xen-grid .vm-power-action + .vm-power-action { margin-left:6px }
+.xen-grid .vm-power-action + .vm-power-action { position:relative; margin-left:12px }
+.xen-grid .vm-power-action + .vm-power-action::after {
+    content:""; position:absolute; left:-6px; height:13px; width:1px; background:var(--line-strong);
+}
+.xen-grid .vm-power-action:enabled:is(:hover,:focus-visible) { background:color-mix(in srgb,currentColor 9%,transparent) }
+.xen-grid .vm-power-action:focus-visible { outline:2px solid currentColor; outline-offset:1px }
+.xen-grid .vm-power-action:disabled { color:var(--muted); opacity:.7; cursor:not-allowed }
+.xen-grid .vm-power-action[aria-busy=true] { opacity:1; cursor:progress }
+.xen-grid .vm-power-action[aria-busy=true]::before {
+    content:""; width:12px; height:12px; box-sizing:border-box;
+    border:1.5px solid currentColor; border-right-color:transparent; border-radius:50%;
+}
+@media (prefers-reduced-motion:no-preference) {
+    .xen-grid .vm-power-action[aria-busy=true]::before { animation:host-refresh-spin .8s linear infinite }
+}
 .xen-grid [role=cell] small[role=status] { display:block; margin-top:4px; line-height:1.45; white-space:normal }
 #vm-power-dialog {
     --power-color:#15804f;

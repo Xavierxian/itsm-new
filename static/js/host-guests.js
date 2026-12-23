@@ -106,19 +106,31 @@
     }
     const token = document.querySelector("#host-guest-token input").value;
     const dialog = document.getElementById("vm-power-dialog");
+    let resolvePowerDialog;
+    function finishPowerDialog(confirmed) {
+        if (!dialog.open) return;
+        // The native close event may arrive after another VM has opened this dialog.
+        const resolve = resolvePowerDialog;
+        resolvePowerDialog = null;
+        dialog.close();
+        resolve(confirmed);
+    }
     dialog.querySelectorAll("[data-dismiss]").forEach(button => {
-        button.addEventListener("click", () => dialog.close("cancel"));
+        button.addEventListener("click", () => finishPowerDialog(false));
     });
-    dialog.querySelector("[data-confirm]").addEventListener("click", () => dialog.close("confirm"));
+    dialog.addEventListener("cancel", event => {
+        event.preventDefault();
+        finishPowerDialog(false);
+    });
+    dialog.querySelector("[data-confirm]").addEventListener("click", () => finishPowerDialog(true));
     dialog.addEventListener("click", event => {
         if (event.target !== dialog) return;
         const rect = dialog.getBoundingClientRect();
         if (event.clientX < rect.left || event.clientX > rect.right ||
-            event.clientY < rect.top || event.clientY > rect.bottom) dialog.close("cancel");
+            event.clientY < rect.top || event.clientY > rect.bottom) finishPowerDialog(false);
     });
     function confirmPower(vm, hostIp, action, label) {
         if (dialog.open) return false;
-        dialog.returnValue = "cancel";
         dialog.dataset.action = action;
         dialog.querySelector("h2").textContent = "确认" + label;
         dialog.querySelector("[data-name]").textContent = vm.name || vm.uuid;
@@ -129,10 +141,24 @@
             : action === "force_reboot" ? "强制重启不会等待系统正常关机。服务将立即中断，未保存的数据可能丢失。"
             : "请核对以上信息，确认后将启动这台虚拟机。";
         dialog.querySelector("[data-confirm]").textContent = "确认" + label;
-        dialog.showModal();
         return new Promise(resolve => {
-            dialog.addEventListener("close", () => resolve(dialog.returnValue === "confirm"), {once: true});
+            resolvePowerDialog = resolve;
+            dialog.showModal();
         });
+    }
+    const powerIcons = {
+        shutdown: "M12 2v10 M6.5 5.5a9 9 0 1 0 11 0",
+        force_reboot: "M21 3v6h-6 M21 9a9 9 0 1 0 0 6",
+        start: "M6 4.5v15L19 12Z",
+    };
+    function powerIcon(action) {
+        const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+        svg.setAttribute("viewBox", "0 0 24 24");
+        svg.setAttribute("aria-hidden", "true");
+        const path = document.createElementNS(svg.namespaceURI, "path");
+        path.setAttribute("d", powerIcons[action]);
+        svg.append(path);
+        return svg;
     }
     for (const host of document.querySelectorAll(".xen-host")) {
         const toggle = host.querySelector(".xen-toggle");
@@ -184,7 +210,8 @@
                 const button = document.createElement("button");
                 button.type = "button";
                 button.className = "vm-power-action " + style;
-                button.textContent = label;
+                button.append(powerIcon(action), label);
+                button.setAttribute("aria-haspopup", "dialog");
                 button.disabled = !grid.dataset.powerUrl;
                 button.title = button.disabled ? "需要虚拟机开关机权限" : label + " · " + vm.name;
                 button.addEventListener("click", () => changePower(vm, button, action, label));
@@ -202,6 +229,7 @@
             pending.add(vm.uuid);
             const row = button.closest('[role="row"]');
             for (const item of row.querySelectorAll("button")) item.disabled = true;
+            button.setAttribute("aria-busy", "true");
             button.textContent = label + "中";
             let message;
             try {
