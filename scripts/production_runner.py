@@ -226,6 +226,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--skip-prepare", action="store_true", help="Skip migrate and collectstatic.")
     parser.add_argument("--skip-migrate", action="store_true", help="Skip migrate.")
     parser.add_argument("--skip-collectstatic", action="store_true", help="Skip collectstatic.")
+    parser.add_argument("--skip-xen-scheduler", action="store_true", help="Use a separately managed host inventory scheduler.")
     return parser.parse_args()
 
 
@@ -253,6 +254,8 @@ def main() -> int:
         return exc.returncode
 
     specs = [build_web_process(), build_worker_process(), build_beat_process()]
+    if not args.skip_xen_scheduler:
+        specs.append(ProcessSpec("xen-scheduler", [sys.executable, "manage.py", "xen_scheduler"]))
     try:
         processes = start_processes(specs, env)
     except OSError as exc:

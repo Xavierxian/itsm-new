@@ -6,9 +6,9 @@
 {% block page_description %}{{ page_description }}{% endblock %}
 
 {% block content %}
-<link rel="stylesheet" href="{% static 'css/host-guests.css' %}?v=host-capacity-1">
+<link rel="stylesheet" href="{% static 'css/host-guests.css' %}?v=host-usage-2">
 <form hidden id="host-guest-token">{% csrf_token %}</form>
-<script defer src="{% static 'js/host-guests.js' %}?v=guest-search-1"></script>
+<script defer src="{% static 'js/host-guests.js' %}?v=host-usage-2"></script>
 <dialog id="vm-power-dialog" aria-labelledby="vm-power-title" aria-describedby="vm-power-info vm-power-note">
     <div class="power-heading">
         <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v9M7 6a8 8 0 1 0 10 0"/></svg>

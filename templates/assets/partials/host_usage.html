@@ -1,0 +1,4 @@
+<span class="host-usage" data-usage="{{ field }}" data-level="{{ usage.level }}"{% if not usage %} hidden{% endif %} title="{{ hint }}">
+    <progress aria-label="{{ label }}" max="100" value="{{ usage.percent|default:0 }}"></progress>
+    <span aria-hidden="true">{% if usage %}{{ usage.percent }}%{% endif %}</span>
+</span>

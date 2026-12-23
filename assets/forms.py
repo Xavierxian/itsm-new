@@ -191,7 +191,7 @@ class PhysicalHostForm(SecretFieldFormMixin, forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        for field_name in ("memory", "memory_used", "memory_remaining", "disk", "disk_used", "disk_remaining"):
+        for field_name in PhysicalHost.CAPACITY_FIELDS:
             self.fields[field_name].disabled = True
             self.fields[field_name].help_text = "由物理机资源刷新自动获取"
 
@@ -199,7 +199,11 @@ class PhysicalHostForm(SecretFieldFormMixin, forms.ModelForm):
         instance = super().save(commit=False)
         self._persist_secret_fields(instance)
         if commit:
-            instance.save()
+            # A metadata edit must not write an older measurement back to the host.
+            if instance._state.adding:
+                instance.save()
+            else:
+                instance.save(update_fields=[name for name in self.Meta.fields if name not in PhysicalHost.CAPACITY_FIELDS])
             self._save_secret_fields(instance)
         return instance
 

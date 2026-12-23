@@ -33,7 +33,20 @@
                             {% else %}
                             {{ obj.server_ip|default:"-" }}
                             {% endif %}
-                            <small>{{ obj.model_name|default:"-" }}</small>
+                            <small class="host-model">{{ obj.model_name|default:"-" }}{% if not obj.collection_disabled %}<span class="resource-refresh-status" id="resource-status-{{ obj.pk }}" data-state="{{ obj.resource_refresh_status.state|default:'' }}">
+                                <span class="refresh-ok" role="img" aria-label="刷新成功" title="刷新成功">✓</span>
+                                <button class="refresh-failed" type="button" aria-label="查看刷新失败详情" aria-controls="resource-error-{{ obj.pk }}" aria-expanded="false" title="{{ obj.resource_refresh_status.error|default:'刷新失败，点击查看详情' }}">×</button>
+                                <span class="refresh-running" role="img" aria-label="正在刷新" title="正在刷新"></span>
+                                <span class="refresh-queued" role="img" aria-label="等待刷新" title="等待刷新">◷</span>
+                                <span class="refresh-unmeasured" role="img" aria-label="待采集" title="待采集">–</span>
+                                <span class="refresh-countdown"></span>
+                            </span>{% endif %}</small>
+                            {% if not obj.collection_disabled %}
+                            <small id="resource-error-{{ obj.pk }}" class="resource-refresh-error" hidden>
+                                <span>{{ obj.resource_refresh_status.error|default:"未知错误" }}</span>
+                                {% if perms.assets.change_physicalhost %}<button type="button" class="xen-resource-refresh" data-refresh-url="{% url 'assets:host-refresh-one' obj.pk %}">刷新</button>{% endif %}
+                            </small>
+                            {% endif %}
                         {% endif %}
                     </th>
                     <td class="asset-state" data-label="{% if vm %}环境 / 状态{% else %}采购信息{% endif %}">
@@ -50,20 +63,14 @@
                         {% if vm %}
                             {{ obj.os_summary|default:"-" }}<small>{{ obj.spec_compact|default:"-" }}</small>
                         {% else %}
-                            {{ obj.memory|default:"-" }} / {{ obj.memory_used|default:"-" }} / <span class="{% if obj.memory_remaining_low %}resource-low{% endif %}">{{ obj.memory_remaining|default:"-" }}</span>
-                            <small class="resource-refresh-status" id="resource-status-{{ obj.pk }}" data-state="{{ obj.resource_refresh_status.state|default:'' }}" data-refresh-url="{% url 'assets:host-refresh-one' obj.pk %}">
-                                {% if obj.resource_refresh_status.state == "success" %}
-                                    刷新成功
-                                {% elif obj.resource_refresh_status.state == "failed" %}
-                                    刷新失败：{{ obj.resource_refresh_status.error }}
-                                    <button type="button" class="xen-resource-refresh" data-refresh-url="{% url 'assets:host-refresh-one' obj.pk %}">刷新</button>
-                                {% elif obj.resource_refresh_status.state == "running" %}正在刷新{% elif obj.resource_refresh_status.state == "queued" %}等待刷新{% endif %}
-                            </small>
+                            <span data-capacity="memory">{{ obj.memory|default:"-" }} / {{ obj.memory_used|default:"-" }} / <span class="{% if obj.memory_remaining_low %}resource-low{% endif %}">{{ obj.memory_remaining|default:"-" }}</span></span>
+                            {% include "assets/partials/host_usage.html" with field="memory" usage=obj.memory_usage label="内存使用率" hint="内存使用率按已用 ÷ 总内存计算" only %}
                         {% endif %}
                     </td>
                     {% if not vm %}
                     <td class="host-capacity" data-label="总磁盘 / 已用 / 剩余">
-                        {{ obj.disk|default:"-" }} / {{ obj.disk_used|default:"-" }} / <span class="{% if obj.disk_remaining_low %}resource-low{% endif %}">{{ obj.disk_remaining|default:"-" }}</span>
+                        <span data-capacity="disk">{{ obj.disk|default:"-" }} / {{ obj.disk_used|default:"-" }} / <span class="{% if obj.disk_remaining_low %}resource-low{% endif %}">{{ obj.disk_remaining|default:"-" }}</span></span>
+                        {% include "assets/partials/host_usage.html" with field="disk" usage=obj.disk_usage label="磁盘使用率" hint="磁盘使用率按已用 ÷（已用 + 可用）计算，不含预留空间" only %}
                     </td>
                     {% endif %}
                     <td data-label="端口 / 密码">

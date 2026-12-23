@@ -498,12 +498,14 @@ class PhysicalHostListView(SearchableListView):
         for host in context.get("object_list", []):
             host.matched_guest_ips = self._guest_matches.get(host.pk, [])
             host.resource_refresh_status = {} if host.collection_disabled else (cache.get(xen_key(host.pk) + ":resource") or {})
+            if not host.disk and host.resource_refresh_status.get("state") == "success":
+                host.resource_refresh_status = {"state": "unmeasured"}
             try:
-                host.memory_remaining_low = float(host.memory_remaining or 0) < 20
+                host.memory_remaining_low = float(host.memory_remaining) < 20
             except (TypeError, ValueError):
                 host.memory_remaining_low = False
             try:
-                host.disk_remaining_low = float(host.disk_remaining or 0) < 200
+                host.disk_remaining_low = float(host.disk_remaining) < 200
             except (TypeError, ValueError):
                 host.disk_remaining_low = False
         return context

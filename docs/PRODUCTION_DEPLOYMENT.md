@@ -66,7 +66,11 @@ This command launches:
 - Web server (`gunicorn` on Linux, `waitress` on Windows)
 - `celery worker`
 - `celery beat`
-- It forces `DJANGO_ENV=production` and `DJANGO_DEBUG=False`.
+- `python manage.py xen_scheduler` for host and VM inventory every three hours
+
+When a separate service already runs `xen_scheduler`, pass `--skip-xen-scheduler` to the runner. Use the same Redis and database settings for inventory and web processes.
+
+The runner forces `DJANGO_ENV=production` and `DJANGO_DEBUG=False`.
 
 If one process exits, the runner stops the others to avoid split-brain state.
 

@@ -5,45 +5,41 @@ from django.core.cache import cache
 from django.db import DatabaseError, close_old_connections, connections
 from django.core.management.base import BaseCommand
 
-from assets.inventory.xen import XEN_INTERVAL, refresh_cached_guests, refresh_host_resources, xen_key
+from assets.inventory.xen import XEN_INTERVAL, inventory_due, refresh_host_resources, xen_key
 from assets.models import PhysicalHost
 
 
 class Command(BaseCommand):
-    help = "每 3 小时采集允许虚拟化的实体机虚拟机列表。"
+    help = "每 3 小时采集物理机资源，Xen 宿主机随后同步虚拟机列表。"
 
     def process_host(self, host, now):
-        resource = False
+        key = xen_key(host.pk)
         snapshot = None
         try:
-            snapshot = cache.get(xen_key(host.pk)) or {}
-            if snapshot.get("interval") == XEN_INTERVAL and snapshot.get("next", 0) > now:
+            if host.collection_disabled:
                 return
-            if host.collection_type != "xen" and not snapshot.get("resource_refresh"):
+            snapshot = cache.get(key) or {}
+            if not inventory_due(snapshot, now):
                 return
-            resource = snapshot.get("resource_refresh", False)
-            if resource:
-                cache.set(xen_key(host.pk) + ":resource", {"state": "running", "error": ""}, timeout=None)
-                refresh_host_resources(host)
-                cache.set(xen_key(host.pk) + ":resource", {"state": "success", "error": "", "updated": time.time()}, timeout=None)
-            else:
-                refresh_cached_guests(host, due_at=now)
+            if host.collection_type not in ("xen", "ubuntu") and not snapshot.get("resource_refresh"):
+                return
+            refresh_host_resources(host, due_at=now)
         except Exception as exc:
             self.stderr.write(f"主机 {host.pk} 采集失败：{type(exc).__name__}")
             message = str(exc)[:240]
             retry_seconds = 180 if "正在查询" in message else 60
             retry_at = time.time() + retry_seconds
             try:
-                key = xen_key(host.pk)
                 if snapshot is None:
                     return
-                if resource:
-                    cache.set(key + ":resource", {"state": "failed", "error": message, "retry_at": retry_at}, timeout=None)
                 latest = cache.get(key) or {}
                 if latest.get("next") != snapshot.get("next"):
                     return
+                if cache.get(key + ":busy") and (cache.get(key + ":resource") or {}).get("state") == "running":
+                    return
                 latest.update(next=retry_at, interval=XEN_INTERVAL, retry=True)
                 cache.set(key, latest, timeout=None)
+                cache.set(key + ":resource", {"state": "failed", "error": message, "retry_at": retry_at}, timeout=None)
             except Exception as error:
                 self.stderr.write(f"主机 {host.pk} 无法记录重试时间：{type(error).__name__}")
         finally:

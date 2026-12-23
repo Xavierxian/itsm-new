@@ -17,6 +17,7 @@
   - Django Web（Linux 优先 Gunicorn，Windows 使用 Waitress）
   - Celery Worker
   - Celery Beat
+  - 物理机和虚拟机采集进程 `xen_scheduler`
 - 默认启用 WhiteNoise 静态文件服务（无 Nginx 也可运行）。
 - 该入口会强制使用 `DJANGO_ENV=production` 与 `DJANGO_DEBUG=False`。
 
@@ -43,7 +44,13 @@
 在 `.env` 中配置 `ARP_HOST`、`ARP_PORT`、`ARP_USERNAME`、`ARP_PASSWORD` 和 Redis。使用只读设备账号，Telnet 仅适用于可信内网。
 生产环境由 Celery Beat 和 Worker 每 10 分钟采集一次。未启用 Celery 时，可在虚拟环境中单独运行 `python manage.py arp_scheduler`，启动后立即尝试采集。两种方式任选一种。
 页面读取 Redis 中最近一次成功的记录。手动刷新成功后，下一次自动采集从成功时起重新计时 3 小时。手动刷新失败时保留原记录和采集计划。重新打开页面不会重置倒计时。
-实体机虚拟机列表由专用后台进程每 3 小时采集一次。SSH 查询使用连接和命令超时，采集完成或异常时立即关闭会话，成功结果写入 Redis 后才开始下一次倒计时。
+
+## 物理机和虚拟机采集
+生产统一入口默认启动 `xen_scheduler`。已有独立采集服务的部署可以给统一入口加 `--skip-xen-scheduler`。开发环境在 Web 服务之外运行 `python manage.py xen_scheduler`，两者使用相同的数据库和 Redis。
+
+每台主机独立计时，采集成功后 3 小时再执行。Xen 宿主机在同一次 SSH 连接中先采集内存及 `/dev/mapper/XSLocalEXT` 的磁盘用量并写入 `xenserver`，再读取虚拟机列表、同步资产和更新 Redis。Ubuntu 集群只采集物理机资源。用途包含“停用”的主机跳过采集。
+
+手动刷新物理机资源会提前执行同一流程。单独刷新虚拟机列表保留物理机采集计划。采集失败后通常在 60 秒后重试，主机正在查询时等待 180 秒。
 
 ## 安全基线
 - 生产环境必须设置：`DJANGO_ENV=production`。

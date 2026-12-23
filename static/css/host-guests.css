@@ -1,4 +1,22 @@
 .physical-asset-table td.host-capacity { vertical-align:top; font-variant-numeric:tabular-nums }
+.host-usage:not([hidden]) {
+    --usage-fill:#17ad79; --usage-text:#087651;
+    display:grid; grid-template-columns:minmax(0,1fr) 3em; align-items:center;
+    gap:8px; width:min(100%,132px); margin-top:3px; color:var(--usage-text);
+    white-space:nowrap; font-size:var(--caption,12px); font-weight:600; line-height:1.55;
+}
+.host-usage[data-level="warning"] { --usage-fill:#efa31a; --usage-text:#995900 }
+.host-usage[data-level="critical"] { --usage-fill:#ed5156; --usage-text:#c22e3b }
+[data-theme=dark] .host-usage:not([hidden]) { color:var(--usage-fill) }
+[data-theme=dark] .host-usage[data-level="normal"] { --usage-fill:#56d7a5 }
+[data-theme=dark] .host-usage[data-level="critical"] { --usage-fill:#ff878e }
+.host-usage progress {
+    appearance:none; display:block; width:100%; min-width:0; height:7px;
+    border:0; border-radius:4px; overflow:hidden; background:var(--line); color:var(--usage-fill);
+}
+.host-usage progress::-webkit-progress-bar { background:var(--line) }
+.host-usage progress::-webkit-progress-value { background:var(--usage-fill); border-radius:4px }
+.host-usage progress::-moz-progress-bar { background:var(--usage-fill); border-radius:4px }
 .asset-table .xen-host { cursor:pointer }
 .xen-toggle, .xen-refresh {
     display:inline-flex; align-items:center; gap:5px; padding:0; border:0;
@@ -15,10 +33,38 @@
 .xen-head strong { font-weight:500 }
 .xen-head [role=status] { color:var(--muted); font-size:12px }
 .xen-countdown { color:var(--brand); font:12px ui-monospace,Consolas,monospace }
-.resource-refresh-status[data-state="success"] { color:#16834a }
-.resource-refresh-status[data-state="failed"] { color:#c53b3b; white-space:normal }
-.resource-refresh-status[data-state="running"], .resource-refresh-status[data-state="queued"] { color:#b26a00 }
-.resource-refresh-status .xen-resource-refresh { margin-left:8px; color:inherit; text-decoration:underline; }
+.host-model .resource-refresh-status {
+    display:inline-flex; align-items:center; gap:5px; margin-inline-start:6px;
+    vertical-align:middle; white-space:nowrap; cursor:default;
+}
+.resource-refresh-status > * { display:none }
+.resource-refresh-status[data-state="success"] .refresh-ok,
+.resource-refresh-status[data-state="failed"] .refresh-failed {
+    display:inline-grid; place-items:center; width:15px; height:15px;
+    padding:0; border:0; border-radius:50%; color:white;
+    font:700 11px/1 "Segoe UI Symbol",sans-serif; background:#129564;
+}
+.resource-refresh-status[data-state="failed"] .refresh-failed {
+    font:600 15px/1 Arial,sans-serif; background:#db3848; cursor:pointer;
+}
+.refresh-failed:is(:hover,:focus-visible,[aria-expanded=true]) { outline:3px solid #db38482b }
+.resource-refresh-status[data-state="failed"] .refresh-countdown:not(:empty) {
+    display:inline; color:var(--danger); font-variant-numeric:tabular-nums;
+}
+.resource-refresh-status[data-state="running"] .refresh-running {
+    display:inline-block; box-sizing:border-box; width:14px; height:14px;
+    border:2px solid var(--line); border-top-color:var(--brand); border-right-color:var(--brand);
+    border-radius:50%; animation:host-refresh-spin .8s linear infinite;
+}
+@keyframes host-refresh-spin { to { transform:rotate(360deg) } }
+@media (prefers-reduced-motion:reduce) { .resource-refresh-status[data-state="running"] .refresh-running { animation:none } }
+.resource-refresh-status[data-state="queued"] .refresh-queued { display:inline; font:600 16px/1 "Segoe UI Symbol",sans-serif; color:var(--warning) }
+.resource-refresh-status[data-state="unmeasured"] .refresh-unmeasured { display:inline }
+.physical-asset-table .asset-id .resource-refresh-error[hidden] { display:none }
+.physical-asset-table .asset-id .resource-refresh-error:not([hidden]) {
+    display:block; margin:4px 0 0; color:var(--danger); white-space:normal; overflow-wrap:anywhere;
+}
+.resource-refresh-error .xen-resource-refresh { margin-left:6px; padding:0; border:0; background:none; color:inherit; font:inherit; cursor:pointer; text-decoration:underline }
 .refresh-all-status { color:var(--muted); font-size:12px; white-space:nowrap; }
 .vm-resource-sync-normal { color:#16834a !important }
 .asset-purpose .vm-info-warning { color:var(--danger, #c53030); font-size:var(--caption, 12px); font-weight:500 }

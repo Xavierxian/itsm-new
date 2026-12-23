@@ -3,12 +3,14 @@ import re
 import time
 from contextlib import contextmanager
 from ipaddress import IPv4Address
+from uuid import uuid4
 
 import paramiko
 from django.core import signing
 
 from django.contrib.auth.decorators import login_required, permission_required
 from django.core.cache import cache
+from django.db import transaction
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404
 from django.views.decorators.cache import never_cache
@@ -137,86 +139,116 @@ def collect_guests(host):
     return add_arp_ips(parse_guests(output))
 
 
-def collect_host_snapshot(host):
-    with xen_ssh(host) as ssh:
-        output = ssh.run(VM_COMMAND).stdout
-        host_uuid = ssh.run("xe host-list --minimal").stdout.strip()
-        memory_total = ssh.run(f"xe host-param-get uuid={host_uuid} param-name=memory-total").stdout.strip()
-        memory_free = ssh.run(f"xe host-param-get uuid={host_uuid} param-name=memory-free").stdout.strip()
-        disk_output = ssh.run("df -B1 -P | grep '^/dev/mapper/XSLocalEXT' | awk '{print $2,$3,$4; exit}'").stdout.strip()
+def collect_xen_resources(ssh):
+    host_uuid = ssh.run("xe host-list --minimal", timeout=12).stdout.strip()
+    memory_total = ssh.run(f"xe host-param-get uuid={host_uuid} param-name=memory-total", timeout=12).stdout.strip()
+    memory_free = ssh.run(f"xe host-param-get uuid={host_uuid} param-name=memory-free", timeout=12).stdout.strip()
+    disk_output = ssh.run("df -B1 -P | grep '^/dev/mapper/XSLocalEXT' | awk '{print $2,$3,$4; exit}'", timeout=12).stdout.strip()
     try:
         memory_bytes = int(memory_total.splitlines()[0].strip())
         memory_free_bytes = int(memory_free.splitlines()[0].strip())
         disk_bytes, disk_used_bytes, disk_remaining_bytes = (int(value) for value in disk_output.split())
         values = [memory_bytes, memory_bytes - memory_free_bytes, memory_free_bytes, disk_bytes, disk_used_bytes, disk_remaining_bytes]
-        memory_gb, memory_used_gb, memory_remaining_gb, disk_gb, disk_used_gb, disk_remaining_gb = [str(round(value / 2**30)) for value in values]
+        return tuple(str(round(value / 2**30)) for value in values)
     except (TypeError, ValueError, ZeroDivisionError):
         raise InventoryError("主机内存或磁盘信息格式异常") from None
-    return add_arp_ips(parse_guests(output)), memory_gb, memory_used_gb, memory_remaining_gb, disk_gb, disk_used_gb, disk_remaining_gb
 
 
 def collect_ubuntu_resources(host):
     with xen_ssh(host) as ssh:
-        memory_output = ssh.run("free -b | awk '/^Mem:/ {print $2, $3, $7; exit}'").stdout.strip()
-        disk_total_output = ssh.run("lsblk -b -dn -o SIZE,TYPE").stdout
-        disk_used_output = ssh.run("df -B1 -P / | awk 'NR==2 {print $3, $4; exit}'").stdout.strip()
+        memory_output = ssh.run("free -b | awk '/^Mem:/ {print $2, $3, $7; exit}'", timeout=12).stdout.strip()
+        disk_total_output = ssh.run("lsblk -b -dn -o SIZE,TYPE", timeout=12).stdout
+        disk_used_output = ssh.run("df -B1 -P / | awk 'NR==2 {print $3, $4; exit}'", timeout=12).stdout.strip()
     try:
         memory_bytes, memory_used_bytes, memory_remaining_bytes = (int(value) for value in memory_output.split())
         disk_bytes = sum(int(parts[0]) for parts in (line.split() for line in disk_total_output.splitlines()) if len(parts) >= 2 and parts[1] == "disk")
         disk_used_bytes, disk_remaining_bytes = (int(value) for value in disk_used_output.split())
         values = [memory_bytes, memory_used_bytes, memory_remaining_bytes, disk_bytes, disk_used_bytes, disk_remaining_bytes]
-        memory_gb, memory_used_gb, memory_remaining_gb, disk_gb, disk_used_gb, disk_remaining_gb = [str(round(value / 2**30)) for value in values]
+        return tuple(str(round(value / 2**30)) for value in values)
     except (TypeError, ValueError, ZeroDivisionError):
         raise InventoryError("Ubuntu 主机内存或磁盘信息格式异常") from None
-    return memory_gb, memory_used_gb, memory_remaining_gb, disk_gb, disk_used_gb, disk_remaining_gb
 
 
-def refresh_cached_guests(host, *, due_at=None):
-    key = xen_key(host.pk)
-    if not cache.add(key + ":busy", 1, timeout=160):
+@contextmanager
+def inventory_lock(key):
+    # Shared with VM power-state updates. Allow for host queries plus the VM list.
+    token = uuid4().hex
+    if not cache.add(key + ":busy", token, timeout=210):
         raise InventoryError("此主机正在查询，请稍后重试。")
     try:
-        if due_at is not None:
-            current = cache.get(key) or {}
-            if current.get("resource_refresh") or (
-                current.get("interval") == XEN_INTERVAL and current.get("next", 0) > due_at
-            ):
-                return current.get("guests", [])
-        guests = collect_guests(host)
-        now = time.time()
-        cache.set(key, {"guests": guests, "updated": now, "next": now + XEN_INTERVAL, "interval": XEN_INTERVAL}, timeout=None)
-        sync_vm_assets(host.server_ip, guests)
-        return guests
+        yield
     finally:
-        cache.delete(key + ":busy")
+        if cache.get(key + ":busy") == token:
+            cache.delete(key + ":busy")
 
 
-def refresh_host_resources(host):
+def refresh_cached_guests(host):
+    """A manual guest-only refresh must not postpone or cancel a host refresh."""
     key = xen_key(host.pk)
-    if not cache.add(key + ":busy", 1, timeout=160):
-        raise InventoryError("此主机正在查询，请稍后重试。")
-    try:
+    with inventory_lock(key):
+        guests = collect_guests(host)
+        sync_vm_assets(host.server_ip, guests)
+        snapshot = cache.get(key) or {}
+        snapshot.update(guests=guests, updated=time.time())
+        cache.set(key, snapshot, timeout=None)
+        return guests
+
+
+@transaction.atomic
+def save_host_measurement(host, measurements):
+    current = PhysicalHost.objects.select_for_update().only("server_ip", "purpose").get(pk=host.pk)
+    if current.collection_disabled or current.server_ip != host.server_ip or current.purpose != host.purpose:
+        raise InventoryError("主机信息已变更，请重新采集。")
+    values = dict(zip(PhysicalHost.CAPACITY_FIELDS, map(int, measurements), strict=True))
+    for field in ("memory", "disk"):
+        total, used, available = values[field], values[field + "_used"], values[field + "_remaining"]
+        # df Avail excludes reserved space. Never derive it by subtracting virtual sizes.
+        if total <= 0 or not 0 <= used <= total or not 0 <= available <= total:
+            raise InventoryError("主机容量数据异常，保留上次采集结果。")
+    for field, value in values.items():
+        setattr(host, field, str(value))
+    host.save(update_fields=list(PhysicalHost.CAPACITY_FIELDS))
+
+
+def inventory_due(snapshot, now):
+    return snapshot.get("interval") != XEN_INTERVAL or snapshot.get("next", 0) <= now
+
+
+def refresh_host_resources(host, *, due_at=None):
+    key = xen_key(host.pk)
+    with inventory_lock(key):
+        snapshot = cache.get(key) or {}
+        if due_at is not None and not inventory_due(snapshot, due_at):
+            return snapshot.get("guests", [])
+        if host.collection_disabled:
+            return []
+        cache.set(key + ":resource", {"state": "running", "error": ""}, timeout=None)
+        host_error = None
         if host.collection_type == "xen":
-            guests, memory_gb, memory_used_gb, memory_remaining_gb, disk_gb, disk_used_gb, disk_remaining_gb = collect_host_snapshot(host)
+            with xen_ssh(host) as ssh:
+                try:
+                    measurements = collect_xen_resources(ssh)
+                except InventoryError as exc:
+                    # A missing XSLocalEXT mount should not stop working VM inventory.
+                    host_error = exc
+                else:
+                    save_host_measurement(host, measurements)
+                output = ssh.run(VM_COMMAND).stdout
+            guests = add_arp_ips(parse_guests(output))
+            sync_vm_assets(host.server_ip, guests)
+            if host_error:
+                snapshot.update(guests=guests, updated=time.time())
+                cache.set(key, snapshot, timeout=None)
+                raise InventoryError(f"虚拟机已同步，物理机资源读取失败：{host_error}") from host_error
         elif host.collection_type == "ubuntu":
-            memory_gb, memory_used_gb, memory_remaining_gb, disk_gb, disk_used_gb, disk_remaining_gb = collect_ubuntu_resources(host)
-            guests = (cache.get(key) or {}).get("guests", [])
+            save_host_measurement(host, collect_ubuntu_resources(host))
+            guests = []
         else:
             raise InventoryError("未配置该用途的采集方式")
-        host.memory = memory_gb
-        host.memory_used = memory_used_gb
-        host.memory_remaining = memory_remaining_gb
-        host.disk = disk_gb
-        host.disk_used = disk_used_gb
-        host.disk_remaining = disk_remaining_gb
-        host.save(update_fields=["memory", "memory_used", "memory_remaining", "disk", "disk_used", "disk_remaining"])
         now = time.time()
         cache.set(key, {"guests": guests, "updated": now, "next": now + XEN_INTERVAL, "interval": XEN_INTERVAL}, timeout=None)
-        if host.collection_type == "xen":
-            sync_vm_assets(host.server_ip, guests)
+        cache.set(key + ":resource", {"state": "success", "error": "", "updated": now}, timeout=None)
         return guests
-    finally:
-        cache.delete(key + ":busy")
 
 
 def verify_key(request, host, challenge):
@@ -284,15 +316,25 @@ def host_guests(request, pk):
 @never_cache
 @require_http_methods(["GET", "POST"])
 def refresh_all_hosts(request):
-    hosts = [host for host in PhysicalHost.objects.all().only("pk") if not host.collection_disabled]
+    queryset = PhysicalHost.objects.all()
     if request.method == "GET":
-        return JsonResponse({"statuses": {
-            str(host.pk): (cache.get(xen_key(host.pk) + ":resource") or {})
-            for host in hosts
-            if not host.collection_disabled
-        }})
+        hosts = [h for h in queryset.only("pk", "purpose", *PhysicalHost.CAPACITY_FIELDS) if not h.collection_disabled]
+        statuses = cache.get_many([xen_key(h.pk) + ":resource" for h in hosts])
+        result = {}
+        for host in hosts:
+            status = dict(statuses.get(xen_key(host.pk) + ":resource") or {})
+            if status.get("state") in ("success", "failed") and host.collection_type in ("xen", "ubuntu"):
+                status["capacity"] = {field: getattr(host, field) for field in PhysicalHost.CAPACITY_FIELDS}
+                status["capacity"]["memory_usage"] = host.memory_usage
+                status["capacity"]["disk_usage"] = host.disk_usage
+                if status["state"] == "success" and not host.disk:
+                    status["state"] = "unmeasured"
+            result[str(host.pk)] = status
+        return JsonResponse({"statuses": result})
     queued = 0
-    for host in hosts:
+    for host in queryset.only("pk", "purpose"):
+        if host.collection_disabled:
+            continue
         snapshot = cache.get(xen_key(host.pk)) or {}
         snapshot["next"] = 0
         snapshot["interval"] = XEN_INTERVAL

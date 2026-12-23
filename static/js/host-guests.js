@@ -1,5 +1,32 @@
 (() => {
     const refreshAll = document.querySelector("#refresh-all-hosts-form");
+    function displayCapacity(row, capacity) {
+        for (const [field, threshold] of [["memory", 20], ["disk", 200]]) {
+            const cell = row.querySelector(`[data-capacity="${field}"]`);
+            if (!cell) continue;
+            const remaining = capacity[field + "_remaining"];
+            const label = document.createElement("span");
+            label.textContent = remaining ?? "-";
+            label.classList.toggle("resource-low", remaining != null && Number(remaining) < threshold);
+            cell.replaceChildren(`${capacity[field] ?? "-"} / ${capacity[field + "_used"] ?? "-"} / `, label);
+            const gauge = row.querySelector(`[data-usage="${field}"]`);
+            if (!gauge) continue;
+            const usage = capacity[field + "_usage"];
+            gauge.hidden = !usage;
+            if (usage) {
+                gauge.dataset.level = usage.level;
+                gauge.querySelector("progress").value = usage.percent;
+                gauge.querySelector("span").textContent = `${usage.percent}%`;
+            }
+        }
+    }
+    for (const button of document.querySelectorAll(".refresh-failed")) {
+        const details = document.getElementById(button.getAttribute("aria-controls"));
+        button.addEventListener("click", () => {
+            details.hidden = !details.hidden;
+            button.setAttribute("aria-expanded", String(!details.hidden));
+        });
+    }
     async function refreshOne(button) {
         const original = button.textContent;
         button.disabled = true;
@@ -14,34 +41,47 @@
         finally { setTimeout(() => { button.disabled = false; button.textContent = original; }, 4000); }
     }
     if (refreshAll) {
+        let pollTimer;
+        let pollVersion = 0;
         async function pollResourceStatus(showResult = false) {
+            clearTimeout(pollTimer);
+            const version = ++pollVersion;
+            let pending = false;
             try {
+                if (document.hidden && !showResult) return;
                 const response = await fetch(refreshAll.action, {cache: "no-store"});
                 const data = await response.json();
-                let pending = false;
+                if (version !== pollVersion) return;
                 let failed = 0;
                 for (const [pk, status] of Object.entries(data.statuses || {})) {
-                    const element = document.querySelector(`#resource-status-${pk}`);
-                    if (!element) continue;
-                    element.dataset.state = status.state || "";
                     const retryLeft = status.retry_at ? Math.max(0, Math.ceil(status.retry_at - Date.now() / 1000)) : 0;
-                    element.textContent = status.state === "success" ? "刷新成功" : status.state === "failed" ? `刷新失败：${status.error || "未知错误"}${retryLeft ? `，${retryLeft} 秒后重试` : ""}` : status.state === "running" ? "正在刷新" : status.state === "queued" ? "等待刷新" : "";
-                    if (status.state === "failed") {
-                        const retry = document.createElement("button");
-                        retry.type = "button";
-                        retry.className = "xen-resource-refresh";
-                        retry.dataset.refreshUrl = element.dataset.refreshUrl;
-                        retry.textContent = "刷新";
-                        element.append(" ", retry);
-                        retry.addEventListener("click", () => refreshOne(retry));
-                    }
                     pending ||= status.state === "queued" || status.state === "running";
                     pending ||= status.state === "failed" && retryLeft > 0;
                     if (status.state === "failed") failed++;
+                    const element = document.querySelector(`#resource-status-${pk}`);
+                    if (!element) continue;
+                    element.dataset.state = status.state || "";
+                    if (status.capacity) displayCapacity(element.closest("tr"), status.capacity);
+                    const button = element.querySelector(".refresh-failed");
+                    const details = document.getElementById(button.getAttribute("aria-controls"));
+                    element.querySelector(".refresh-countdown").textContent = retryLeft ? `${retryLeft} 秒后重试` : "";
+                    if (status.state === "failed") {
+                        button.title = status.error || "未知错误";
+                        details.querySelector("span").textContent = button.title;
+                    } else {
+                        details.hidden = true;
+                        button.setAttribute("aria-expanded", "false");
+                    }
                 }
-                if (pending) setTimeout(() => pollResourceStatus(showResult), 3000);
-                else if (showResult) document.querySelector("#refresh-all-hosts-status").textContent = failed ? `刷新完成，${failed} 台失败` : "刷新成功";
-            } catch {}
+                if (!pending && showResult) document.querySelector("#refresh-all-hosts-status").textContent = failed ? `刷新完成，${failed} 台失败` : "刷新成功";
+            } catch {
+                pending = showResult;
+            } finally {
+                // Only read saved results here. The scheduler owns the three-hour SSH cycle.
+                if (version === pollVersion) {
+                    pollTimer = setTimeout(() => pollResourceStatus(showResult && pending), pending ? 3000 : 60000);
+                }
+            }
         }
         refreshAll.addEventListener("submit", async event => {
             event.preventDefault();
@@ -254,7 +294,7 @@
             }
         }
         host.addEventListener("click", event => {
-            if (event.target.closest(".asset-action")) return;
+            if (event.target.closest(".asset-action, .resource-refresh-status, .resource-refresh-error")) return;
             if (event.target.closest("a,button,input,select") && !toggle.contains(event.target)) return;
             if (!toggle.contains(event.target) && window.getSelection().toString()) return;
             detail.hidden = !detail.hidden;

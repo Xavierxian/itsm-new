@@ -1,4 +1,6 @@
-﻿from django.db import models
+﻿from math import ceil, isfinite
+
+from django.db import models
 from django.utils import timezone
 
 from core.secret_store import MASKED_SECRET_PLACEHOLDER, get_instance_secret
@@ -131,10 +133,39 @@ class XenPower(models.Model):
 
 class PhysicalHost(models.Model):
     XEN_PURPOSE = "实体机虚拟化开通虚拟机使用"
+    CAPACITY_FIELDS = ("memory", "memory_used", "memory_remaining", "disk", "disk_used", "disk_remaining")
 
     @property
     def can_list_guests(self):
         return self.purpose == self.XEN_PURPOSE and not self.collection_disabled
+
+    @staticmethod
+    def _usage(percent):
+        level = "critical" if percent >= 90 else "warning" if percent >= 70 else "normal"
+        return {"percent": percent, "level": level}
+
+    @property
+    def memory_usage(self):
+        try:
+            total, used = map(float, (self.memory, self.memory_used))
+        except (TypeError, ValueError):
+            return None
+        if not (isfinite(total) and total > 0 and 0 <= used <= total):
+            return None
+        return self._usage(round(used / total * 100))
+
+    @property
+    def disk_usage(self):
+        try:
+            total, used, available = map(float, (self.disk, self.disk_used, self.disk_remaining))
+        except (TypeError, ValueError):
+            return None
+        if not (0 <= used <= total and 0 <= available <= total and used + available > 0):
+            return None
+        if not all(map(isfinite, (total, 100 * used, used + available))):
+            return None
+        # Like df Use%, exclude reserved blocks from the denominator and round up.
+        return self._usage(ceil(100 * used / (used + available)))
 
     @property
     def collection_disabled(self):
