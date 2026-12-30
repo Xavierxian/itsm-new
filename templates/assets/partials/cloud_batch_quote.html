@@ -1,0 +1,67 @@
+<dialog id="ecs-batch" aria-labelledby="batch-title" aria-describedby="batch-note" data-url="{% url 'assets:cloud-batch-quote' %}">
+    <header>
+        <div>
+            <h2 id="batch-title">批量续费询价</h2>
+            <p>{{ region }} · 当前筛选结果共 {{ batch_hosts|length }} 台包年/包月云主机</p>
+        </div>
+        <button type="button" class="batch-close" aria-label="关闭" autofocus>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+        </button>
+    </header>
+    <div class="batch-options">
+        <label>询价时长
+            <select id="batch-period">
+                <optgroup label="按年">
+                    {% for year in quote_years %}<option value="{{ year }}y">{{ year }} 年</option>{% endfor %}
+                </optgroup>
+                <optgroup label="按月">
+                    {% for month in quote_months %}<option value="{{ month }}m">{{ month }} 个月</option>{% endfor %}
+                </optgroup>
+            </select>
+        </label>
+        <label><input type="checkbox" id="batch-related" checked>包含关联资源<span>（如弹性公网 IP）</span></label>
+    </div>
+    <div class="batch-scroll">
+        <table aria-label="云主机续费报价">
+            <thead>
+                <tr>
+                    <th scope="col"><label><input type="checkbox" id="batch-all">全选</label></th>
+                    <th scope="col">实例名称 / ID</th>
+                    <th scope="col">配置 / 系统</th>
+                    <th scope="col">当前到期日</th>
+                    <th scope="col">续费报价</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for host in batch_hosts %}
+                <tr data-host="{{ host.id }}">
+                    <td><input type="checkbox" aria-label="选择 {{ host.name }}"></td>
+                    <th scope="row">
+                        <span title="{{ host.name }}">{{ host.name }}</span>
+                        <small title="{{ host.id }}">{{ host.id }}</small>
+                    </th>
+                    <td>{{ host.cpu|default:"—" }} 核 / {{ host.memory|floatformat:"-2"|default:"—" }} GiB
+                        <small>{{ host.system|default:"—" }}</small>
+                    </td>
+                    <td>{{ host.expires|date:"Y-m-d"|default:"—" }}</td>
+                    <td class="batch-price">—</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <footer>
+        <div class="batch-summary" aria-live="polite">
+            <div>
+                <strong data-count></strong>
+                <p data-subtotals></p>
+                <p data-error hidden></p>
+            </div>
+            <div class="batch-total"><span>续费总价</span><strong data-total>—</strong></div>
+        </div>
+        <div class="batch-bottom">
+            <p id="batch-note">仅查询价格，不会下单或扣费。</p>
+            <button type="button" data-retry hidden>重新询价</button>
+        </div>
+    </footer>
+</dialog>

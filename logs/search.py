@@ -13,7 +13,9 @@ from logs.models import (AppLogIndex, LoginLog, OperationAuditLog, ResourceChang
 # Keys are phrases in the same labels used for rendering. Match a specific menu
 # without expanding it to all records of the parent module.
 ALIASES = {
-    "虚拟机": ("虚机", "虚拟", "虚机资产", "虚拟机资产", "vm", "vms", "virtualmachine", "virtual-machine", "云主机"),
+    "虚拟机": ("虚机", "虚拟", "虚机资产", "虚拟机资产", "vm", "vms", "virtualmachine", "virtual-machine"),
+    "云主机": ("云服务器", "华为云", "ecs", "cloudhost"),
+    "云服务续费": ("云服务产品", "续费预算", "阿里云", "华为云", "cloudrenewal", "cloudproduct"),
     "物理机": ("物理主机", "物理服务器", "物理机资产", "physicalhost"),
     "namespace": ("命名空间", "ns"),
     "域名映射": ("dns", "域名解析", "解析记录"),

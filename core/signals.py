@@ -5,7 +5,7 @@ from django.dispatch import receiver
 from django.utils import timezone
 
 from accounts.models import Role, SessionRecord, User
-from assets.models import Namespace, PhysicalHost, PurchaseDetail, QualificationManagement, VirtualMachine
+from assets.models import CloudProduct, CloudRenewal, Namespace, PhysicalHost, PurchaseDetail, QualificationManagement, VirtualMachine
 from bsecp.models import AuthorizationRecord, AuthorizationScope, Module
 from core.models import Notification, SystemSetting, EncryptedSecret
 from cloudops.models import BastionHost
@@ -17,7 +17,7 @@ from logs.utils import (get_client_ip, log_login_attempt, log_operation, log_res
 from mappings.models import DomainMapping, PortMapping
 
 TRACKED_MODELS = (Notification, SystemSetting, MonitoringTarget, ScheduledTaskRecord, BastionHost,
-                  User, Role, Group, PurchaseDetail, VirtualMachine, PhysicalHost, Namespace,
+                  User, Role, Group, PurchaseDetail, VirtualMachine, PhysicalHost, Namespace, CloudProduct, CloudRenewal,
                   QualificationManagement, PortMapping, DomainMapping, Module, AuthorizationRecord, AuthorizationScope)
 
 

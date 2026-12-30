@@ -1,0 +1,48 @@
+<dialog id="ecs-quote" aria-labelledby="quote-title" aria-describedby="quote-note">
+    <header>
+        <div class="quote-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" rx="3"/><path d="M8 7h8M8 12h.3m3.7 0h.3M8 17h.3m3.7 0h.3M16 12v5"/></svg>
+        </div>
+        <h2 id="quote-title">续费询价</h2>
+        <button type="button" class="quote-close" aria-label="关闭" autofocus>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+        </button>
+    </header>
+    <div class="quote-instance">
+        <strong data-name></strong>
+        <span data-spec></span>
+        <span>当前到期时间 <time data-expires></time></span>
+    </div>
+    <div class="quote-select">
+        <h3>询价时长</h3>
+        <div class="quote-units" role="group" aria-label="周期">
+            <button type="button" data-unit="m">按月</button>
+            <button type="button" data-unit="y">按年</button>
+        </div>
+    </div>
+    <div class="quote-periods" data-periods="m" role="group" aria-label="月数" hidden>
+        {% for month in quote_months %}<button type="button" data-period="{{ month }}m">{{ month }} 个月</button>{% endfor %}
+    </div>
+    <div class="quote-periods" data-periods="y" role="group" aria-label="年数">
+        {% for year in quote_years %}<button type="button" data-period="{{ year }}y">{{ year }} 年</button>{% endfor %}
+    </div>
+    <div class="quote-result" aria-live="polite" aria-atomic="true">
+        <div class="quote-progress"><span role="status"></span><button type="button" data-retry hidden>重新查询</button></div>
+        <div class="quote-summary" hidden>
+            <table class="quote-fees" aria-label="续费费用组成">
+                <thead><tr><th scope="col">费用组成</th><th scope="col">官网价</th><th scope="col">优惠金额</th><th scope="col">优惠后</th></tr></thead>
+                <tbody></tbody>
+            </table>
+            <p class="quote-unavailable" hidden>暂时无法核对分项价格，仅显示华为云续费总价。</p>
+            <dl>
+                <div data-official><dt>官网价合计</dt><dd></dd></div>
+                <div data-saving><dt>优惠合计</dt><dd></dd></div>
+                <div class="quote-total"><dt><span data-duration></span>续费报价</dt><dd></dd></div>
+            </dl>
+        </div>
+    </div>
+    <p id="quote-note">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></svg>
+        优惠按所选时长的官网价计算。仅供询价，不会下单或扣费。
+    </p>
+</dialog>

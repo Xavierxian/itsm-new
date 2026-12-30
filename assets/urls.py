@@ -1,5 +1,6 @@
 ﻿from django.urls import include, path
 
+from assets.cloud_hosts import cloud_batch_quote, cloud_host_list, cloud_host_quote
 from assets.inventory.xen import host_guests, refresh_all_hosts, refresh_one_host
 from assets.inventory.power import guest_power
 from assets.views import (
@@ -31,6 +32,9 @@ urlpatterns = [
     path("virtual-machines/create/", VirtualMachineCreateView.as_view(), name="vm-create"),
     path("virtual-machines/<int:pk>/edit/", VirtualMachineUpdateView.as_view(), name="vm-edit"),
     path("physical-hosts/", PhysicalHostListView.as_view(), name="host-list"),
+    path("cloud-hosts/", cloud_host_list, name="cloud-list"),
+    path("cloud-hosts/renewal-quotes/", cloud_batch_quote, name="cloud-batch-quote"),
+    path("cloud-hosts/<uuid:host_id>/renewal-quote/", cloud_host_quote, name="cloud-quote"),
     path("physical-hosts/create/", PhysicalHostCreateView.as_view(), name="host-create"),
     path("physical-hosts/<int:pk>/copy-password/", copy_host_password, name="host-copy-password"),
     path("physical-hosts/<int:pk>/guests/", host_guests, name="host-guests"),

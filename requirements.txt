@@ -23,3 +23,5 @@ paramiko==5.1.0
 pydantic>=2.10,<3
 openpyxl>=3.1,<4
 playwright>=1.50,<2
+huaweicloudsdkecs==3.1.228
+huaweicloudsdkbss==3.1.228

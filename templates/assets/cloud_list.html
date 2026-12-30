@@ -1,0 +1,173 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}云主机 | ITSM 平台{% endblock %}
+{% block page_title %}云主机{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="{% static 'css/cloud-hosts.css' %}?v=quote-3">
+<script defer src="{% static 'js/cloud-hosts.js' %}?v=quote-2"></script>
+<section class="summary-strip-v4 summary-strip-v4-portmaplike" aria-label="云主机统计">
+    {% for card in cards %}
+    <article class="summary-tile-v4 {{ card.accent }}{% if card.key == selected %} is-active{% endif %}{% if not error %} is-clickable{% endif %}">
+        <div class="summary-icon-v4" aria-hidden="true">
+            <svg viewBox="0 0 24 24">
+                {% if card.key == "all" %}<path d="M6 18a4.5 4.5 0 0 1-.4-9A6.5 6.5 0 0 1 18 8a5 5 0 0 1 0 10H6Z"/>
+                {% elif card.key == "running" %}<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>
+                {% elif card.key == "stopped" %}<circle cx="12" cy="12" r="9"/><rect x="9" y="9" width="6" height="6" rx="1"/>
+                {% elif card.key == "other" %}<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5M12 16v.1"/>
+                {% else %}<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4M17 3v4M3 10h18M12 13v2l2 1"/>
+                {% endif %}
+            </svg>
+        </div>
+        <div class="summary-copy-v4"><span>{{ card.label }}</span><strong>{% if error %}—{% else %}{{ card.value }}{% endif %}</strong></div>
+        {% if not error %}
+        <a href="{{ card.url }}" class="summary-card-link-v4" aria-label="筛选{{ card.label }} {{ card.value }} 台"
+           {% if card.key == selected %}aria-current="true"{% endif %}
+           {% if card.key == "expiry" %}title="已到期及未来 30 天内到期的云主机"{% endif %}></a>
+        {% endif %}
+    </article>
+    {% endfor %}
+</section>
+<section class="surface-card surface-card-spacious subpage-panel-v2 list-panel-v4 cloud-panel">
+    <div class="list-panel-head-v4">
+        <div>
+            <h3>华为云 ECS {% if not error %}<span class="asset-count">{{ page_obj.paginator.count }} 台</span>{% endif %}</h3>
+            <p class="cloud-meta"><span title="{{ region_id }}">{{ region }}</span>{% if updated %} · 更新于 {{ updated|date:"H:i:s" }}{% endif %}{% if selected == "expiry" %} · 已到期及 30 天内到期{% endif %}</p>
+        </div>
+        <div class="list-toolbar-v4">
+            <form class="list-search-v4" method="get" role="search" data-auto-reset-search>
+                <input type="hidden" name="filter" value="{{ selected }}">
+                <input type="hidden" name="per_page" value="{{ per_page }}">
+                <label for="cloud-query" class="sr-only">搜索云主机</label>
+                <input id="cloud-query" type="search" name="q" value="{{ query }}" maxlength="120" placeholder="名称、ID、IP、系统、状态或标签" data-auto-reset-input>
+                <button type="submit" class="secondary-button">筛选</button>
+            </form>
+            {% if query or selected != "all" %}<a class="text-link" href="?per_page={{ per_page }}">重置</a>{% endif %}
+            {% if batch_hosts %}
+            <button type="button" class="secondary-button" id="open-batch-quote" aria-haspopup="dialog"
+                    aria-controls="ecs-batch">批量续费询价</button>
+            {% endif %}
+            <a class="primary-button" href="{{ refresh_url }}">刷新列表</a>
+        </div>
+    </div>
+    {% if warning %}<p class="cloud-notice" role="alert">{{ warning }}</p>{% endif %}
+    {% if error %}
+        <div class="cloud-empty" role="alert">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18a4.5 4.5 0 0 1-.4-9A6.5 6.5 0 0 1 18 8a5 5 0 0 1 0 10H6Z"/><path d="M12 9v3m0 2.5v.1"/></svg>
+            <h4>暂时无法获取云主机列表</h4>
+            <p>{{ error }}</p>
+            <a class="text-link" href="https://support.huaweicloud.com/api-ecs/ecs_01_0016.html" target="_blank" rel="noopener noreferrer">如何获取项目 ID</a>
+            <a class="text-link" href="https://support.huaweicloud.com/iam5_faq/iam_01_1202.html" target="_blank" rel="noopener noreferrer">如何获取访问密钥</a>
+        </div>
+    {% elif not page_obj %}
+        <div class="cloud-empty">
+            {% if query or selected != "all" %}没有符合条件的云主机。<a class="text-link" href="?per_page={{ per_page }}">查看全部</a>
+            {% else %}当前区域和项目下暂无可见的 ECS 实例。{% endif %}
+        </div>
+    {% else %}
+    <div class="asset-scroll">
+        <table class="asset-table cloud-table" aria-label="华为云 ECS 实例">
+            <thead><tr>
+                <th>名称 / 实例 ID</th><th>状态 / 可用区</th><th>IP 地址</th>
+                <th>配置 / 规格</th><th>系统 / 镜像</th><th>计费模式 / 到期时间</th><th>操作</th>
+            </tr></thead>
+            <tbody>
+                {% for host in page_obj %}
+                <tr class="cloud-row">
+                    <th scope="row" class="asset-id">
+                        <span class="cloud-clip" title="{{ host.name }}">{{ host.name }}</span>
+                        <small class="cloud-clip" title="{{ host.id }}">{{ host.id }}</small>
+                    </th>
+                    <td data-label="状态 / 可用区">
+                        <span class="cloud-state" data-status="{{ host.status }}">{{ host.state }}</span>
+                        <small>{{ host.zone|default:"—" }}</small>
+                    </td>
+                    <td data-label="IP 地址">
+                        {% for addr in host.private %}<div class="cloud-ip"><span>私</span>{{ addr }}</div>{% endfor %}
+                        {% for addr in host.public %}<div class="cloud-ip public"><span>公</span>{{ addr }}</div>{% endfor %}
+                        {% for addr in host.other_ips %}<div class="cloud-ip">{{ addr }}</div>{% endfor %}
+                        {% if not host.private and not host.public and not host.other_ips %}—{% endif %}
+                    </td>
+                    <td data-label="配置 / 规格">
+                        {{ host.cpu|default:"—" }} 核 / {{ host.memory|floatformat:"-2"|default:"—" }} GiB
+                        <small>{{ host.flavor|default:"—" }}</small>
+                    </td>
+                    <td data-label="系统 / 镜像">
+                        {{ host.system|default:"—" }}
+                        <small class="cloud-clip" title="{{ host.image|default:host.image_id|default:'—' }}">{{ host.image|default:host.image_id|default:"—" }}</small>
+                    </td>
+                    <td class="cloud-billing" data-label="计费模式 / 到期时间">
+                        {{ host.billing|default:"—" }}
+                        {% if can_quote and host.billing == "包年/包月" and not warning %}
+                        <button type="button" class="cloud-quote" aria-haspopup="dialog" aria-controls="ecs-quote"
+                                data-url="{% url 'assets:cloud-quote' host.id %}" data-name="{{ host.name }}"
+                                data-spec="{{ region }} · {{ host.flavor|default:'—' }} · {{ host.cpu|default:'—' }} 核 / {{ host.memory|floatformat:'-2'|default:'—' }} GiB"
+                                data-expires="{{ host.expires|date:'Y-m-d H:i:s'|default:'未返回' }}">续费询价</button>
+                        {% endif %}
+                        {% if host.expires %}
+                        <small class="{% if host.expired %}cloud-expired{% elif host.due %}cloud-due{% endif %}" title="{{ host.expires|date:'Y-m-d H:i:s' }}">
+                            {{ host.expires|date:"Y-m-d" }}{% if host.due %} · {{ host.expiry_text }}{% endif %}
+                        </small>
+                        {% elif host.billing == "包年/包月" %}<small>未返回到期时间</small>{% endif %}
+                    </td>
+                    <td class="asset-action">
+                        <button type="button" class="cloud-toggle" aria-controls="cloud-detail-{{ forloop.counter }}" aria-expanded="false" aria-label="查看 {{ host.name }} 详情">详情<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></button>
+                    </td>
+                </tr>
+                <tr hidden id="cloud-detail-{{ forloop.counter }}" class="cloud-detail">
+                    <td colspan="7">
+                        <dl>
+                            <div><dt>云主机名称</dt><dd>{{ host.name }}</dd></div>
+                            <div><dt>实例 ID</dt><dd>{{ host.id }} <button type="button" class="cloud-copy" data-copy-text="{{ host.id }}">复制</button></dd></div>
+                            <div><dt>创建时间</dt><dd>{{ host.created|date:"Y-m-d H:i:s"|default:"—" }}</dd></div>
+                            <div><dt>镜像</dt><dd>{{ host.image|default:"—" }}{% if host.image_id %}<small>{{ host.image_id }}</small>{% endif %}</dd></div>
+                            <div><dt>安全组</dt><dd>{{ host.groups|join:"、"|default:"—" }}</dd></div>
+                            <div><dt>启动时间</dt><dd>{{ host.launched|date:"Y-m-d H:i:s"|default:"—" }}</dd></div>
+                            <div><dt>VPC ID</dt><dd>{{ host.networks|join:"、"|default:"—" }}</dd></div>
+                            <div><dt>企业项目 ID</dt><dd>{{ host.enterprise|default:"—" }}</dd></div>
+                            <div><dt>标签</dt><dd>{{ host.tags|join:"、"|default:"—" }}</dd></div>
+                            <div class="cloud-wide"><dt>挂载磁盘</dt>
+                                {% for disk in host.volumes %}
+                                <dd>{% if disk.system %}系统盘{% else %}云硬盘{% endif %}{% if disk.device %} · {{ disk.device }}{% endif %}{% if disk.size %} · {{ disk.size }} GiB{% endif %} · {{ disk.id|default:"—" }}</dd>
+                                {% empty %}<dd>—</dd>{% endfor %}
+                            </div>
+                            {% if host.description %}<div class="cloud-wide"><dt>描述</dt><dd>{{ host.description }}</dd></div>{% endif %}
+                        </dl>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <nav class="list-pagination-v4" aria-label="云主机分页">
+        <div class="pagination-summary-v4">
+            <form method="get" class="pagination-size-v4">
+                <input type="hidden" name="filter" value="{{ selected }}">
+                {% if query %}<input type="hidden" name="q" value="{{ query }}">{% endif %}
+                <label for="cloud-size">每页</label>
+                <select name="per_page" id="cloud-size" data-auto-submit-select>
+                    {% for n in sizes %}<option value="{{ n }}"{% if per_page == n %} selected{% endif %}>{{ n }} 条/页</option>{% endfor %}
+                </select>
+            </form>
+            <div class="pagination-meta-v4">第 {{ page_obj.number }} / {{ page_obj.paginator.num_pages }} 页</div>
+        </div>
+        <div class="pagination-actions-v4">
+            {% if page_obj.has_previous %}
+            <a class="secondary-button" href="?{{ pagination_query }}&amp;page=1">首页</a>
+            <a class="secondary-button" href="?{{ pagination_query }}&amp;page={{ page_obj.previous_page_number }}">上一页</a>
+            {% endif %}
+            {% if page_obj.has_next %}
+            <a class="secondary-button" href="?{{ pagination_query }}&amp;page={{ page_obj.next_page_number }}">下一页</a>
+            <a class="secondary-button" href="?{{ pagination_query }}&amp;page={{ page_obj.paginator.num_pages }}">末页</a>
+            {% endif %}
+        </div>
+    </nav>
+    {% endif %}
+</section>
+{% if can_quote and page_obj and not warning %}
+    {% include "assets/partials/cloud_quote.html" %}
+{% endif %}
+{% if batch_hosts %}
+    {% include "assets/partials/cloud_batch_quote.html" %}
+    <script defer src="{% static 'js/cloud-batch-quote.js' %}?v=1"></script>
+{% endif %}
+{% endblock %}

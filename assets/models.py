@@ -131,6 +131,70 @@ class XenPower(models.Model):
         default_permissions = ("change",)
 
 
+class CloudHost(models.Model):
+    """Local access permission for the read-only Huawei Cloud inventory."""
+
+    class Meta:
+        managed = False
+        verbose_name = "云主机"
+        default_permissions = ("view",)
+
+
+class CloudHostPrice(models.Model):
+    """Prices can include account-specific discounts."""
+
+    class Meta:
+        managed = False
+        verbose_name = "云主机续费询价"
+        default_permissions = ("view",)
+
+
+# Retain existing budget records after retiring the standalone renewal page.
+class CloudProduct(models.Model):
+    class Platform(models.TextChoices):
+        ALIYUN = "aliyun", "阿里云"
+        HUAWEI = "huawei", "华为云"
+
+    platform = models.CharField("云平台", max_length=12, choices=Platform)
+    name = models.CharField("产品名称", max_length=80)
+
+    class Meta:
+        verbose_name = "云服务产品"
+        ordering = ["platform", "name"]
+        default_permissions = ()  # Managed together with CloudRenewal.
+        constraints = [models.UniqueConstraint(fields=("platform", "name"), name="unique_cloud_platform_product")]
+
+    def __str__(self):
+        return f"{self.get_platform_display()} · {self.name}"
+
+
+class CloudRenewal(models.Model):
+    class Unit(models.TextChoices):
+        YEAR = "year", "年"
+        MONTH = "month", "月"
+
+    year = models.PositiveSmallIntegerField("预算年度", db_index=True)
+    product = models.ForeignKey(CloudProduct, on_delete=models.PROTECT, related_name="renewals", verbose_name="云产品")
+    name = models.CharField("细项名称", max_length=150)
+    original_amount = models.DecimalField("原金额", max_digits=12, decimal_places=2, blank=True, null=True)
+    renewal_amount = models.DecimalField("续费金额", max_digits=12, decimal_places=2)
+    expires_on = models.DateField("到期日期")
+    term = models.PositiveSmallIntegerField("续费时长", default=1)
+    unit = models.CharField("续费单位", max_length=5, choices=Unit, default=Unit.YEAR)
+    custom_budget = models.BooleanField("手动规划", default=False)
+    # One annual plan is written atomically. Store fixed-point decimal strings, not JSON floats.
+    monthly = models.JSONField("月度预算")
+    allocations = models.JSONField("部门分摊", default=list, blank=True)
+    note = models.CharField("备注", max_length=255, blank=True)
+
+    class Meta:
+        verbose_name = "云服务续费"
+        ordering = ["expires_on", "pk"]
+
+    def __str__(self):
+        return f"{self.year} · {self.name}"
+
+
 class PhysicalHost(models.Model):
     XEN_PURPOSE = "实体机虚拟化开通虚拟机使用"
     CAPACITY_FIELDS = ("memory", "memory_used", "memory_remaining", "disk", "disk_used", "disk_remaining")

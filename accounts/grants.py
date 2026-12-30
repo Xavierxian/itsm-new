@@ -18,6 +18,8 @@ MODULES = (
     ("资产管理", "虚拟机", "assets.virtualmachine", CRUD),
     ("资产管理", "服务扫描（编辑可采集）", "assets.serviceinventoryjob", ("view", "change")),
     ("资产管理", "物理机", "assets.physicalhost", CRUD),
+    ("资产管理", "云主机", "assets.cloudhost", READ),
+    ("资产管理", "云主机续费询价", "assets.cloudhostprice", READ),
     ("资产管理", "虚拟机开关机", "assets.xenpower", ("change",)),
     ("资产管理", "命名空间", "assets.namespace", CRUD),
     ("资产管理", "资质管理", "assets.qualificationmanagement", CRUD),
